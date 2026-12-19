@@ -760,6 +760,8 @@ body.mode-prof #prof-act-col-right{display:flex;flex-direction:column;gap:10px;m
 .m-badge{width:28px;height:28px;border-radius:var(--r1);display:flex;align-items:center;justify-content:center;font-family:'DM Serif Display',serif;font-size:.8rem;flex-shrink:0}
 .b6{background:#E4EDF6;color:#1A4878}.b5{background:#E4EDE2;color:#2A5224}
 .b4{background:#FDF0D9;color:#B87320}.b3{background:#FBEAE8;color:#B83228}
+/* V11.8.0 — niveaux lycée */
+.b2{background:#E0F2F1;color:#0F5E57}.b1{background:#EDE7F6;color:#4A2C83}.bt{background:#ECEFF1;color:#37474F}
 .m-inf{flex:1}.m-nm{font-size:.8rem;font-weight:600}.m-ct{font-size:9px;color:var(--tx2);margin-top:1px}
 .tog{width:34px;height:19px;background:var(--brd2);border-radius:10px;position:relative;cursor:pointer;border:none;transition:background .2s;flex-shrink:0}
 .tog.on{background:var(--acc)}.tog::after{content:'';width:13px;height:13px;background:#fff;border-radius:50%;position:absolute;top:3px;left:3px;transition:left .2s}.tog.on::after{left:18px}
@@ -2710,6 +2712,9 @@ body.is-phone-landscape .home-mobile .hm-body > .hm-col:first-child{
 .hm-card.lv-5{border-left-color:#3B82F6}
 .hm-card.lv-4{border-left-color:#10B981}
 .hm-card.lv-3{border-left-color:#8B5CF6}
+.hm-card.lv-2{border-left-color:#14B8A6}  /* V11.8.0 — lycée */
+.hm-card.lv-1{border-left-color:#6366F1}
+.hm-card.lv-t{border-left-color:#64748B}
 .hm-card.cancelled{
   background:#FFF5F5;border-color:#FCA5A5;
   border-left-color:#DC2626;opacity:.7;
@@ -4966,11 +4971,18 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.7.0';
+const APP_VERSION = 'v11.8.0';
 
-const LEVELS=['6e','5e','4e','3e'];
-const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
-const BDGE={'6e':'b6','5e':'b5','4e':'b4','3e':'b3'};
+// V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
+//   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
+//   - le 1er caractère reste distinct (« 2 », « 1 », « t ») : le module
+//     Évaluations repère le niveau par ce seul caractère.
+// Ils sont DÉSACTIVÉS par défaut (S.en[lv]===false) : rien ne change pour un
+// collège tant qu'on ne les coche pas dans Réglages > Structure des classes.
+const LEVELS=['6e','5e','4e','3e','2de','1re','tle'];
+const NIVEAUX_LYCEE=['2de','1re','tle'];
+const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème','2de':'2nde','1re':'1ère','tle':'Terminale'};
+const BDGE={'6e':'b6','5e':'b5','4e':'b4','3e':'b3','2de':'b2','1re':'b1','tle':'bt'};
 const N_SEATS=30, N_SUB=6;
 
 /* ══ V11.7.0 — NOMS D'AFFICHAGE DES CLASSES ══════════════════════════════════
@@ -4990,7 +5002,26 @@ const N_SEATS=30, N_SUB=6;
 function clsNom(code){
   const c=String(code==null?'':code);
   const n=(typeof S!=='undefined' && S && S.clsNoms) ? S.clsNoms[c] : '';
-  return (n && String(n).trim()) || c.toUpperCase();
+  if(n && String(n).trim()) return String(n).trim();
+  // V11.8.0 — lycée : « 2de1 » → « 2nde 1 », « tle3 » → « Tle 3 »
+  const ly=/^(2de|1re|tle)(\d+)$/.exec(c);
+  if(ly) return ({'2de':'2nde','1re':'1re','tle':'Tle'})[ly[1]]+' '+ly[2];
+  return c.toUpperCase();
+}
+/* V11.8.0 — Active un niveau : crée les classes manquantes (1..nombre de classes)
+   pour que les écrans qui parcourent S.cl les trouvent. Ne touche pas aux classes
+   existantes. */
+function _clsAssurerNiveau(lv){
+  if(!S.cl) S.cl={};
+  const n=(S.nSubPerLevel&&S.nSubPerLevel[lv])||N_SUB;
+  for(let i=1;i<=n;i++){ const k=lv+i; if(!S.cl[k]) S.cl[k]=defaultClsData(lv,i); }
+}
+/* V11.8.0 — Niveaux absents d'une ancienne sauvegarde (2de, 1re, tle) : explicitement
+   inactifs. Plusieurs boucles ne sautent un niveau que si S.en[lv]===false. */
+function _clsMigrerNiveaux(st){
+  if(!st) return;
+  if(!st.en) st.en={};
+  LEVELS.forEach(lv=>{ if(st.en[lv]===undefined) st.en[lv]=false; });
 }
 function niveauDe(code){
   const c=String(code==null?'':code);
@@ -5278,7 +5309,8 @@ function defaultState(){
     }
   };
   LEVELS.forEach(lv=>{
-    s.en[lv]=true;
+    s.en[lv]=!NIVEAUX_LYCEE.includes(lv);   // V11.8.0 — lycée inactif par défaut
+    if(!s.en[lv]) return;
     for(let i=1;i<=N_SUB;i++) s.cl[`${lv}${i}`]=defaultClsData(lv,i);
   });
   return s;
@@ -5930,9 +5962,12 @@ function _refParseNiveaux(val){
   const raw=String(val||'').trim();
   if(!raw) return out;
   raw.split(/[,;\/ ]+/).filter(Boolean).forEach(tok=>{
-    const m=String(tok).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').match(/^([3-6])(e|eme)?$/);
-    if(!m){ out.errors.push('niveau inconnu \u00ab '+tok+' \u00bb (attendus : 6e, 5e, 4e, 3e)'); return; }
-    const nv=m[1]+'e';
+    const t=String(tok).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const m=t.match(/^([3-6])(e|eme)?$/);
+    // V11.8.0 — lycée : 2de/2nde/seconde, 1re/1ere/premiere, tle/terminale
+    const ly=/^(2de|2nde|seconde)$/.test(t)?'2de':/^(1re|1ere|premiere)$/.test(t)?'1re':/^(tle|terminale)$/.test(t)?'tle':'';
+    if(!m && !ly){ out.errors.push('niveau inconnu \u00ab '+tok+' \u00bb (attendus : 6e, 5e, 4e, 3e, 2de, 1re, tle)'); return; }
+    const nv=ly || (m[1]+'e');
     if(!out.niveaux.includes(nv)) out.niveaux.push(nv);
   });
   return out;
@@ -6294,6 +6329,7 @@ function loadS(){
     const r=localStorage.getItem('pc6');
     if(r){
       const parsed=JSON.parse(r);
+      _clsMigrerNiveaux(parsed);   // V11.8.0
       LEVELS.forEach(lv=>{
         for(let i=1;i<=N_SUB;i++){
           const k=`${lv}${i}`;
@@ -7860,8 +7896,8 @@ function _hmIsTouchHome(){
 
 function _hmGetLevelClass(clsCode){
   if(!clsCode) return '';
-  const m = String(clsCode).match(/^([3-6])e/i);
-  return m ? (_HM_LEVEL_COLOR_CLASS[Number(m[1])]||'') : '';
+  // V11.8.0 — via niveauDe : couvre aussi le lycée
+  return ({'6e':'lv-6','5e':'lv-5','4e':'lv-4','3e':'lv-3','2de':'lv-2','1re':'lv-1','tle':'lv-t'})[niveauDe(String(clsCode).toLowerCase())]||'';
 }
 
 function _hmFmtTime(d){
@@ -9239,6 +9275,17 @@ function parseClasse(raw){
   if(m) return m[1]+'e'+m[2];
   m=key.match(/^([3-6])\s*(?:e|eme)?\s*[°º]?\s*[-_.\/]?\s*(\d{1,2})(?=$|[^0-9])/);
   if(m) return m[1]+'e'+parseInt(m[2],10);   // V11.7.0 — « 601 » → 6e1 (et non « 6e01 », code inexistant)
+  // V11.8.0 — lycée : « 2nde 3 », « 2de3 », « Seconde 3 », « 2GT3 », « 203 » → 2de3 ;
+  // « 1ère 2 », « 1re2 », « 1G2 », « 102 » → 1re2 ; « Tle 1 », « Terminale 1 », « TG1 » → tle1.
+  // Seulement si le niveau est actif : un collège ne voit jamais « 203 » devenir une 2nde.
+  const k2=key.replace(/[\s\-_.\/°º]+/g,'');
+  const ly=[['2de',/^(?:2nde|2de|2nd|seconde|2gt|2g)(\d{1,2})$/],['2de',/^2(\d{2})$/],
+            ['1re',/^(?:1re|1ere|premiere|1g)(\d{1,2})$/],['1re',/^1(\d{2})$/],
+            ['tle',/^(?:tle|terminale|term|tg)(\d{1,2})$/],['tle',/^t(\d{1,2})$/]];
+  for(const [lv,re] of ly){
+    const r=k2.match(re);
+    if(r && typeof S!=='undefined' && S && S.en && S.en[lv]) return lv+parseInt(r[1],10);
+  }
   return null;
 }
 /* Suggestion pour le popup : indice LETTRE → rang alphabétique (A→1, B→2…),
@@ -9253,7 +9300,11 @@ function _clsIgnored(raw){
    frontière exigée après l'indice : « Réunion 3e étage » ne matche PAS. */
 function _clsIcsCandidate(summary){
   const m=String(summary||'').match(/([3-6]\s*(?:e|E|eme|EME|ème|ÈME|è|È)?\s*[°º]?\s*[-_. ]?\s*(?:\d{1,2}|[A-Za-z]))(?=$|[^0-9A-Za-z])/);
-  return m?m[1].trim():null;
+  if(m) return m[1].trim();
+  // V11.8.0 — lycée, uniquement avec le niveau écrit en toutes lettres (pas de « 203 »
+  // isolé, trop ambigu dans un intitulé d'agenda).
+  const ly=String(summary||'').match(/((?:2nde|2de|seconde|1re|1ère|1ere|premi[eè]re|tle|terminale)\s*[-_. ]?\s*\d{1,2})(?=$|[^0-9])/i);
+  return ly?ly[1].trim():null;
 }
 function _clsSuggest(raw){
   const parNom=_clsParNom(raw); if(parNom) return parNom;   // V11.7.0
@@ -9527,7 +9578,7 @@ function studentId(student){
 function _ensureClasse(cls){
   if(!cls) return null;
   if(S.cl[cls]) return S.cl[cls];
-  const m=String(cls).match(/^(\d+e)(\d+)$/i);
+  const m=String(cls).match(/^(.*?\D)(\d+)$/);   // V11.8.0 — « 6e12 », « 2de3 », « tle1 »
   const lv=m?m[1].toLowerCase():niveauDe(cls);
   const idx=m?(parseInt(m[2],10)||1):1;
   S.cl[cls]={
@@ -16257,7 +16308,7 @@ function renderProfHpc(){
     }
   });
 
-  const byLevel = {'6e':[], '5e':[], '4e':[], '3e':[]};
+  const byLevel = {}; LEVELS.forEach(lv=>{ byLevel[lv]=[]; });   // V11.8.0
   const nSub = S.nSubPerLevel || {};
   LEVELS.forEach(lv=>{
     if(S.en && S.en[lv]===false) return;
@@ -23074,8 +23125,8 @@ function renderParamsClasses(cible){
     row.style.cssText='display:flex;align-items:center;gap:12px;padding:8px 12px;border:1px solid var(--brd);border-radius:var(--r2);margin-bottom:6px;background:var(--sur)';
 
     const lvLbl=document.createElement('span');
-    lvLbl.style.cssText='font-size:13px;font-weight:700;color:var(--acc);width:40px';
-    lvLbl.textContent=lv;
+    lvLbl.style.cssText='font-size:13px;font-weight:700;color:var(--acc);width:78px';
+    lvLbl.textContent=LBL[lv]||lv;   // V11.8.0 — « Terminale » plutôt que « tle »
     row.appendChild(lvLbl);
 
     const activeLbl=document.createElement('label');
@@ -23083,7 +23134,7 @@ function renderParamsClasses(cible){
     const activeCb=document.createElement('input'); activeCb.type='checkbox';
     activeCb.checked=!!S.en[lv];
     activeCb.style.cssText='accent-color:var(--acc);width:15px;height:15px';
-    activeCb.onchange=()=>{ S.en[lv]=activeCb.checked; saveS(); renderMenu(); };
+    activeCb.onchange=()=>{ S.en[lv]=activeCb.checked; if(S.en[lv]) _clsAssurerNiveau(lv); saveS(); renderMenu(); renderParamsClasses(); };   // V11.8.0
     activeLbl.appendChild(activeCb); activeLbl.appendChild(document.createTextNode('Actif'));
     row.appendChild(activeLbl);
 
@@ -23096,7 +23147,8 @@ function renderParamsClasses(cible){
     nInp.onchange=()=>{
       if(!S.nSubPerLevel) S.nSubPerLevel={};
       S.nSubPerLevel[lv]=parseInt(nInp.value)||N_SUB;
-      saveS(); renderMenu();
+      if(S.en[lv]) _clsAssurerNiveau(lv);   // V11.8.0 — classes 7 à 10 réellement créées
+      saveS(); renderMenu(); renderParamsClasses();
     };
     nLbl.appendChild(nInp);
     row.appendChild(nLbl);
@@ -23121,7 +23173,7 @@ function renderParamsClasses(cible){
     const appliquer=(fn)=>{
       if(!S.clsNoms) S.clsNoms={};
       LEVELS.forEach(lv=>{ if(!S.en||!S.en[lv]) return;
-        const n=(S.nSubPerLevel&&S.nSubPerLevel[lv])||N_SUB, num=lv.replace(/\D/g,'');
+        const n=(S.nSubPerLevel&&S.nSubPerLevel[lv])||N_SUB, num=({'2de':'2','1re':'1','tle':'T'})[lv]||lv.replace(/\D/g,'');   // V11.8.0
         for(let i=1;i<=n;i++){ const k=lv+i, v=fn(num, i, k); if(v) S.clsNoms[k]=v; else delete S.clsNoms[k]; }
       });
       saveS(); renderMenu(); renderParamsClasses();
@@ -38729,7 +38781,7 @@ function renderEdtList(){
 function togLv(e,lv){
   e.stopPropagation();
   if(S.en[lv]&&LEVELS.filter(l=>S.en[l]).length<=1)return;
-  S.en[lv]=!S.en[lv]; saveS(); renderMenu();
+  S.en[lv]=!S.en[lv]; if(S.en[lv]) _clsAssurerNiveau(lv); saveS(); renderMenu();   // V11.8.0
 }
 function resetAll(){
   const cats=[
@@ -39491,7 +39543,7 @@ function _rrupnClasseVisible(k){ return _rrupnReferent() || isMaClasse(k); }
 /** Classes du suivi RRUPN (avec élèves). En mode référent : toutes ; sinon niveaux actifs (filtre « Mes classes » si demandé). */
 function _rrupnClasses(filtreMes){
   const avec=(k)=>S.cl[k] && (S.cl[k].students||[]).length;
-  if(_rrupnReferent()) return Object.keys(S.cl||{}).filter(k=>/^(6e|5e|4e|3e)\d+$/.test(k) && avec(k)).sort(_rrupnTri);
+  if(_rrupnReferent()) return Object.keys(S.cl||{}).filter(k=>new RegExp('^('+LEVELS.join('|')+')\\d+$').test(k) && avec(k)).sort(_rrupnTri);
   const L=[]; LEVELS.forEach(lv=>{ if(!S.en[lv]) return; for(let i=1;i<=N_SUB;i++){ const k=lv+i; if(avec(k) && (!filtreMes || isMaClasse(k))) L.push(k); } }); return L;
 }
 /** Niveaux du suivi Pix : niveaux actifs, ou (référent) tous ceux qui ont des élèves. */
@@ -44491,8 +44543,8 @@ function _grpHasOwnProg(g){
   return (g.matiereDefaut||princ)!==princ;
 }
 function grpNiveauFromCls(clsCode){
-  const m=String(clsCode||'').match(/^([3-6]e)/i);
-  return m ? m[1].toLowerCase() : '';
+  const lv=niveauDe(String(clsCode||'').toLowerCase());   // V11.8.0
+  return LEVELS.includes(lv) ? lv : '';
 }
 function grpClassesOf(g){
   const set=new Set();
@@ -65495,7 +65547,9 @@ function _evlDecalage(zHaut, zBas, haut, bas, marge){
   return 0;
 }
 /* ═══ V11.5.54 — Filtres de la page Évaluations : Tout / 3e 4e 5e 6e / classes (demande du 13/11) ═══ */
-function _evlNivCls(cls){ const m=String(cls||'').match(/^(\d)/); return m ? m[1] : ''; }
+function _evlNivCls(cls){ const m=String(cls||'').match(/^(\d|t)/i); return m ? m[1].toLowerCase() : ''; }   // V11.8.0 — « t » = terminale
+/** V11.8.0 — libellé d'un niveau du module Évaluations (« 6 » → « 6e », « 2 » → « 2nde »). */
+function _evlNivLib(n){ return ({'2':'2nde','1':'1re','t':'Tle'})[String(n)] || String(n)+'e'; }
 /** Niveaux présents, dans l'ordre 3e, 4e, 5e, 6e. Pure. */
 function _evlNiveaux(classes){ return [...new Set((classes||[]).map(_evlNivCls).filter(Boolean))].sort(); }
 /** Classes dans le filtre (niv '*' = toutes ; cls choisie = elle seule). Pure. */
@@ -65508,7 +65562,7 @@ function _evlBarreFiltres(){
   const L=_reuClasses(), bar=_evlEl('div','display:flex;align-items:center;gap:2px;flex-wrap:wrap;padding:8px 18px;background:var(--sur);border-bottom:1px solid #8A9099'); bar.id='evl-filtres';
   const choisir=(niv, cls)=>{ _evl.niv=niv; _evl.cls=cls; _evl.evId=''; _evl.saisie=false; _evl.nouvCls=false; _evlRendre(); };
   bar.appendChild(_evlChip('Tout', _evl.niv==='*', ()=>choisir('*','')));
-  _evlNiveaux(L).forEach(n=>{ const b=_evlChip(n+'e', _evl.niv===n, ()=>choisir(n,'')); if(_evl.niv===n){ b.style.background=_evlCoulNiv(n); b.style.borderColor=_evlCoulNiv(n); } bar.appendChild(b); });
+  _evlNiveaux(L).forEach(n=>{ const b=_evlChip(_evlNivLib(n), _evl.niv===n, ()=>choisir(n,'')); if(_evl.niv===n){ b.style.background=_evlCoulNiv(n); b.style.borderColor=_evlCoulNiv(n); } bar.appendChild(b); });
   if(_evl.niv!=='*'){ bar.appendChild(_evlEl('span','width:1px;height:20px;background:var(--brd);margin:0 6px'));
     _evlClassesFiltre(L, _evl.niv, '').forEach(c=>{ const on=_evl.cls===c;
       const b=_evlChip(clsNom(c), on, ()=>choisir(_evl.niv, on ? '' : c), on ? 'Revenir au niveau' : 'Seulement '+clsNom(c));
@@ -65577,14 +65631,14 @@ function _evlRendreRatt(corps){
   hd.appendChild(_evlEl('span','font-size:23px;font-weight:800','↺ Évaluations à rattraper'));   // V11.5.99 — plus grand
   hd.appendChild(_evlEl('span','font-size:15px;color:var(--tx2)', n ? n+' rattrapage'+(n>1?'s':'')+' · '+R.length+' évaluation'+(R.length>1?'s':'') : ''));
   corps.appendChild(_evlEl('div','font-size:14px;color:var(--tx2);margin:-6px 2px 14px','Élèves absents le jour de l’évaluation, pas encore cochés « rattrapé ». On les coche dans le volet droit du plan de classe, au cours où ils rattrapent.'));
-  if(!R.length){ corps.appendChild(_evlEl('div','padding:18px;border:1px dashed var(--brd);border-radius:12px;color:var(--tx2);font-size:14px;text-align:center','Aucune évaluation à rattraper pour '+(_evl.cls ? clsNom(_evl.cls) : _evl.niv==='*' ? 'vos classes' : 'les '+_evl.niv+'e')+'.')); return; }
+  if(!R.length){ corps.appendChild(_evlEl('div','padding:18px;border:1px dashed var(--brd);border-radius:12px;color:var(--tx2);font-size:14px;text-align:center','Aucune évaluation à rattraper pour '+(_evl.cls ? clsNom(_evl.cls) : _evl.niv==='*' ? 'vos classes' : 'les '+_evlNivLib(_evl.niv))+'.')); return; }
   const grille=_evlEl('div','display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:16px;align-items:start'); grille.id='evl-ratt'; corps.appendChild(grille);
   R.forEach(g=>{
     const carte=_evlEl('div','background:var(--sur);border:1px solid var(--brd);border-left:6px solid '+_evlCoulNiv(g.niv)+';border-radius:14px;padding:14px 16px'); carte.className='evl-ratt-eval'; carte.dataset.cle=g.cle; grille.appendChild(carte);
     const t=_evlEl('div','display:flex;align-items:baseline;gap:8px'); carte.appendChild(t);
     t.appendChild(_evlEl('b','font-size:19px;line-height:1.25;flex:1;min-width:0', '🏆 '+g.titre));
     t.appendChild(_evlPastille(String(g.n), '#B91C1C', 'font-size:15px;min-width:34px'));
-    carte.appendChild(_evlEl('div','font-size:14px;color:var(--tx2);margin:3px 0 8px', g.niv+'e'+(g.type ? ' · '+g.type : '')+' · '+g.classes.length+' classe'+(g.classes.length>1?'s':'')));
+    carte.appendChild(_evlEl('div','font-size:14px;color:var(--tx2);margin:3px 0 8px', _evlNivLib(g.niv)+(g.type ? ' · '+g.type : '')+' · '+g.classes.length+' classe'+(g.classes.length>1?'s':'')));
     g.classes.forEach(c=>{
       const L=_evlEl('div','display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-top:1px dashed var(--brd)'); L.className='evl-ratt-cls'; L.dataset.cls=c.cls; carte.appendChild(L);
       const g1=_evlEl('div','flex:0 0 92px'); L.appendChild(g1);
@@ -65615,7 +65669,7 @@ function _evlRendreClasses(corps){
   let grille=null, nivPrec=null;   // V11.5.72 — une ligne par niveau, colonnes de même largeur pour tous les niveaux
   const nMax=Math.max(1, ...Object.values(C.reduce((o,c)=>{ const n=_evlNivCls(c); o[n]=(o[n]||0)+1; return o; }, {})));
   C.forEach(c=>{ const nv=_evlNivCls(c);
-    if(nv!==nivPrec){ nivPrec=nv; corps.appendChild(_evlEl('div','font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:'+_evlCoulNiv(c)+';margin:'+(grille?'16px':'0')+' 0 6px', nv ? nv+'e' : 'Autres'));
+    if(nv!==nivPrec){ nivPrec=nv; corps.appendChild(_evlEl('div','font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:'+_evlCoulNiv(c)+';margin:'+(grille?'16px':'0')+' 0 6px', nv ? _evlNivLib(nv) : 'Autres'));
       grille=_evlEl('div','display:grid;grid-template-columns:repeat('+nMax+',minmax(150px,1fr));gap:12px;overflow-x:auto;padding-bottom:2px'); grille.className='evl-niv-ligne'; grille.dataset.niv=nv; corps.appendChild(grille); }
     const E=_evlDe(c), d=E[0], B=_evlBilanClasse(c, E), col=_evlCoulNiv(c);
     const k=_evlEl('button','text-align:left;background:var(--sur);border:2px solid #111418;border-radius:14px;padding:0;cursor:pointer;font-family:inherit;color:var(--tx);overflow:hidden;display:flex;flex-direction:column'); k.type='button'; k.className='evl-carte-cls';
@@ -65762,7 +65816,7 @@ function _evlExporterCsv(cls, E){
   try{ saveBlobFile(blob, 'carnet-'+cls+'-'+_appToday()+'.csv'); }catch(e){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='carnet-'+cls+'.csv'; a.click(); }
 }
 /* ═══ V11.5.65 — Page Évaluations, maquette B (14/11) : une évaluation = toutes ses classes (lot) ═══ */
-const EVL_COUL_NIV={'3':'#7C3AED','4':'#0369A1','5':'#B45309','6':'#BE185D'};
+const EVL_COUL_NIV={'3':'#7C3AED','4':'#0369A1','5':'#B45309','6':'#BE185D','2':'#0F766E','1':'#4338CA','t':'#475569'};   // V11.8.0 — lycée
 function _evlCoulNiv(clsOuNiv){ return EVL_COUL_NIV[String(clsOuNiv||'').charAt(0)]||'#374151'; }
 /** Évaluations groupées par lot (une entrée par évaluation, toutes ses classes), si l'une de ses classes est dans `classes`.
  *  Tri : date la plus récente du lot, décroissante. Pure. */
@@ -65962,7 +66016,7 @@ function _evlRendreEvals(corps){
     tri.forEach(c2=>ln.appendChild(_evlChip(clsNom(c2), !!sel[c2], ()=>{ sel[c2]=!sel[c2]; _evlRendre(); })));
     const n=Object.keys(sel).filter(c2=>sel[c2]).length;
     const bt=_evlEl('div','display:flex;gap:6px;margin-top:6px;align-items:center'); bx.appendChild(bt);
-    bt.appendChild(_evlChip('Toutes les '+niv+'e', false, ()=>{ tri.filter(c2=>String(c2).charAt(0)===niv).forEach(c2=>{ sel[c2]=true; }); _evlRendre(); }));
+    bt.appendChild(_evlChip('Toutes les '+_evlNivLib(niv), false, ()=>{ tri.filter(c2=>String(c2).charAt(0)===niv).forEach(c2=>{ sel[c2]=true; }); _evlRendre(); }));
     bt.appendChild(_evlBtn('Ajouter '+n+' classe'+(n>1?'s':''), n ? 'background:#166534;border-color:#166534;color:#fff' : 'opacity:.5', ()=>{ if(!n) return;
       if(!ev.lot) ev.lot=ev.id;
       Object.keys(sel).filter(c2=>sel[c2]).forEach((c2,i)=>{ let sk2=''; try{ const L=(buildYearSlots(c2)||[]).filter(s=>s && s.dateStr===ev.date); if(L.length) sk2=L[0].slotKey; }catch(e){}
@@ -67281,7 +67335,7 @@ function _evlRendreBiblio(corps){
   const meta=_evlEl('div','display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px'); f.appendChild(meta);
   meta.appendChild(_evlEl('span','font-weight:700;color:var(--tx3)','Portée'));
   const ps=_evlEl('select','font:inherit;padding:5px 8px;border:1.5px solid var(--brd);border-radius:8px;background:var(--sur2);color:var(--tx);min-height:30px'); ps.appendChild(new Option('Tous niveaux','tous|'));
-  ['6','5','4','3'].forEach(n=>ps.appendChild(new Option(n+'e','niveau|'+n))); _reuClasses().forEach(c=>ps.appendChild(new Option(clsNom(c)+' seulement','classe|'+c)));
+  [...new Set(['6','5','4','3'].concat(_evlNiveaux(_reuClasses())))].forEach(n=>ps.appendChild(new Option(_evlNivLib(n),'niveau|'+n)));   /* V11.8.0 */ _reuClasses().forEach(c=>ps.appendChild(new Option(clsNom(c)+' seulement','classe|'+c)));
   ps.value=((G.portee||{}).type||'tous')+'|'+((G.portee||{}).val||''); ps.onchange=()=>{ const [t,v]=ps.value.split('|'); G.portee={type:t, val:v}; maj(); }; meta.appendChild(ps);
   meta.appendChild(_evlEl('span','font-weight:700;color:var(--tx3);margin-left:8px','Étiquettes'));
   meta.appendChild(fi((G.tags||[]).join(', '), v=>{ G.tags=[...new Set(String(v).split(/[,;]/).map(x=>x.trim().toLowerCase()).filter(Boolean))]; }, 'min-width:180px', 'oral, projet…'));
@@ -67328,7 +67382,7 @@ function _evlRendreBiblio(corps){
   if((G.questions||[]).length) f.appendChild(_evlEl('div','font-size:12.5px;font-weight:700;color:#0F766E;margin-top:6px', '❓ '+G.questions.length+' question'+(G.questions.length>1?'s':'')+' : onglet « Questions ».'));   // V11.5.73
 }
 /* ═══ V11.5.73 — Bibliothèque : galerie de cartes, éditeur pleine largeur, onglets, utilisation ═══ */
-function _evlLibPortee(p){ return !p || p.type==='tous' ? 'Tous niveaux' : p.type==='niveau' ? p.val+'e' : String(p.val).toUpperCase()+' seulement'; }
+function _evlLibPortee(p){ return !p || p.type==='tous' ? 'Tous niveaux' : p.type==='niveau' ? _evlNivLib(p.val) : clsNom(p.val)+' seulement'; }
 /** Versions d'une grille, de la plus ancienne à elle-même (chaîne « remplaceePar »). Pure. */
 function _evlVersionsDe(G, grilles){
   const out=[G]; let cur=G, garde=0;
@@ -67351,7 +67405,7 @@ function _evlDupliquerGrille(G){
 }
 /** Nouvelle grille : 'vide', 'ref' (critères depuis le référentiel), 'questions' (contrôle avec questions). */
 function _evlNouvelleGrille(mode){
-  const Gall=_evlGrilles(), t=Date.now().toString(36), p=/^[3456]$/.test(String(_evl.portee)) ? {type:'niveau', val:String(_evl.portee)} : {type:'tous', val:''};
+  const Gall=_evlGrilles(), t=Date.now().toString(36), p=/^([1-6]|t)$/.test(String(_evl.portee)) ? {type:'niveau', val:String(_evl.portee)} : {type:'tous', val:''};
   const g={id:'gr'+t, titre:mode==='questions' ? 'Contrôle' : 'Nouvelle grille', ic:mode==='questions' ? '📝' : (mode==='ref' ? '🎯' : '📋'), portee:p, tags:[], niveaux:EVL_NIV_DEFAUT.slice(), seuils:[30,90,100], expertManuel:true,   // V11.6.38 ; V11.6.61 seuils 30 / 90 / 100
     criteres:mode==='ref' ? [] : [{id:'c'+t, l:'Critère 1', poids:1, comp:'', ind:['','','','']}], cree:Date.now(), maj:Date.now()};
   if(mode==='questions') g.questions=[1,2,3].map(k=>({id:'q'+t+k, l:'', max:2, crit:['c'+t]}));
@@ -67363,7 +67417,7 @@ function _evlGalerieGrilles(corps, Gall, cls){
   const q=_evlEl('input','font:inherit;font-size:15px;padding:7px 11px;border:2px solid #111418;border-radius:9px;background:var(--sur);color:var(--tx);min-width:260px;margin-right:6px'); q.placeholder='🔍 Grille, critère, compétence, étiquette…'; q.value=_evl.q;
   q.oninput=()=>{ _evl.q=q.value; clearTimeout(q._t); q._t=setTimeout(()=>{ _evlRendre(); const n=document.querySelector('#evl-page input[placeholder^="🔍"]'); if(n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); }; bar.appendChild(q);
   const base=_evlFiltrerGalerie(Gall, {archives:_evl.bibArch});
-  [['*','Toutes'],['6','6e'],['5','5e'],['4','4e'],['3','3e']].concat(cls ? [[cls, clsNom(cls)]] : []).forEach(([v,l])=>{ const n=_evlFiltrerGrilles(base, '', v, '').length; if(!n && v!=='*' && _evl.portee!==v) return; bar.appendChild(_evlChip(l+' · '+n, _evl.portee===v, ()=>{ _evl.portee=v; _evlRendre(); })); });
+  [['*','Toutes']].concat([...new Set(['6','5','4','3'].concat(_evlNiveaux(_reuClasses())))].map(n=>[n, _evlNivLib(n)])).concat(cls ? [[cls, clsNom(cls)]] : []).forEach(([v,l])=>{ const n=_evlFiltrerGrilles(base, '', v, '').length; if(!n && v!=='*' && _evl.portee!==v) return; bar.appendChild(_evlChip(l+' · '+n, _evl.portee===v, ()=>{ _evl.portee=v; _evlRendre(); })); });
   bar.appendChild(_evlEl('span','width:2px;height:24px;background:#C9CDD3;margin:0 4px'));
   bar.appendChild(_evlChip('🎯 Reliées au référentiel', !!_evl.bibRel, ()=>{ _evl.bibRel=!_evl.bibRel; _evlRendre(); }));
   bar.appendChild(_evlChip('❓ Avec questions', !!_evl.bibQ, ()=>{ _evl.bibQ=!_evl.bibQ; _evlRendre(); }));
@@ -67378,7 +67432,7 @@ function _evlGalerieGrilles(corps, Gall, cls){
     const k=_evlEl('article','background:var(--sur);border:2px solid #111418;border-radius:14px;overflow:hidden;display:flex;flex-direction:column'); k.className='evl-carte-grille'; k.dataset.id=G.id; grille.appendChild(k);
     const hb=_evlEl('div','background:'+col+';color:#fff;padding:9px 14px;display:flex;align-items:center;gap:10px'); k.appendChild(hb);
     hb.appendChild(_evlEl('span','font-size:21px', G.ic||'📋')); hb.appendChild(_evlEl('b','font-size:16.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', G.titre+(G.version>1 && !G.archive?' · v'+G.version:'')));
-    hb.appendChild(_evlEl('span','font-size:12px;font-weight:800;border:2px solid #fff;padding:1px 7px;border-radius:6px;white-space:nowrap', lv ? (G.portee.type==='classe' ? String(G.portee.val).toUpperCase() : lv+'e') : 'Tous'));
+    hb.appendChild(_evlEl('span','font-size:12px;font-weight:800;border:2px solid #fff;padding:1px 7px;border-radius:6px;white-space:nowrap', lv ? (G.portee.type==='classe' ? clsNom(G.portee.val) : _evlNivLib(lv)) : 'Tous'));
     const zb=_evlEl('div','padding:11px 14px;display:flex;flex-direction:column;gap:7px;flex:1'); k.appendChild(zb);
     const ch=_evlEl('div','display:flex;flex-wrap:wrap;gap:5px'); zb.appendChild(ch);
     comps.slice(0,4).forEach(id=>ch.appendChild(_evlEl('span','font-size:12px;font-weight:800;color:#fff;background:#0F766E;padding:2px 8px;border-radius:5px', '🎯 '+id)));
@@ -69817,7 +69871,7 @@ function renderSuiviTabs(){
   Object.keys(S.seances||{}).forEach(k=>{
     // Phase 2d v32 : prendre la partie classe avant le pipe pour les buckets composites.
     const kCls=k.split('|')[0];
-    const m=String(kCls||'').match(/^(6e|5e|4e|3e)(\d+)$/);
+    const m=String(kCls||'').match(new RegExp('^('+LEVELS.join('|')+')(\\d+)$'));   // V11.8.0
     if(!m) return;
     const lv=m[1], idx=parseInt(m[2],10);
     const maxN=Math.max(1, parseInt(maxByLevel[lv]||N_SUB,10)||N_SUB);
@@ -79584,6 +79638,7 @@ function importData(input){
         ()=>{
           S=parsed;
           // Run same migrations as loadS to ensure all fields exist
+          _clsMigrerNiveaux(S);   // V11.8.0
           if(!S.seances) S.seances={};
           if(!S.liveComps) S.liveComps={};
           if(!S.nickNames) S.nickNames={};
