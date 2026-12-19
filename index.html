@@ -97,6 +97,8 @@ button,input{font-family:'DM Sans',sans-serif}
 .m-title span{color:var(--acc)}
 /* V020-v170 — Badge version sous le titre */
 .m-title-wrap{display:flex;flex-direction:column;align-items:flex-start;flex-shrink:0;line-height:1;gap:1px}
+.hm-etab-btn{font:inherit;font-size:12px;font-weight:700;color:var(--acc);background:var(--sur);border:1px solid var(--brd);border-radius:999px;padding:3px 10px;margin-left:8px;cursor:pointer;max-width:45vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}  /* V11.9.0 */
+.m-etab{font-size:11px;font-weight:700;color:#1F2937;background:rgba(255,255,255,.92);border:1px solid rgba(0,0,0,.12);border-radius:999px;padding:1px 8px;font-family:'DM Sans',sans-serif;cursor:pointer;margin-top:3px;white-space:nowrap}  /* V11.9.0 — pastille claire : lisible sur tous les thèmes d'en-tête (Noël, automne…) */
 .m-version{font-size:9px;font-weight:600;color:var(--tx3);letter-spacing:.05em;font-family:'DM Sans',sans-serif;padding-left:2px}
 .home-date{flex:1;text-align:center;font-size:.85rem;color:var(--tx2);line-height:1.4}
 .home-date strong{font-size:1.05rem;color:var(--tx);display:block}
@@ -3866,6 +3868,7 @@ body:has(#sdc-bg) #font-ctrl{display:none}
     <div class="m-title-wrap">
       <div class="m-title">Plan<span>Classe</span></div>
       <div class="m-version" id="m-version"></div>
+      <div class="m-etab" id="m-etab" style="display:none"></div>
     </div>
     <div class="home-date">
       <strong id="hd-day"></strong>
@@ -4971,7 +4974,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.8.0';
+const APP_VERSION = 'v11.9.0';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -4984,6 +4987,181 @@ const NIVEAUX_LYCEE=['2de','1re','tle'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème','2de':'2nde','1re':'1ère','tle':'Terminale'};
 const BDGE={'6e':'b6','5e':'b5','4e':'b4','3e':'b3','2de':'b2','1re':'b1','tle':'bt'};
 const N_SEATS=30, N_SUB=6;
+
+/* ══ V11.9.0 — MULTI-ÉTABLISSEMENT ═══════════════════════════════════════════
+   Un établissement = un espace de données COMPLET et séparé (classes, élèves,
+   EDT, horaires, réglages…). La structure de S ne change pas : seule la CLÉ de
+   stockage change.
+     - « defaut » (l'établissement historique) garde la clé 'pc6' : une
+       installation existante ne voit aucune différence ;
+     - les autres utilisent 'pc6@<id>' (ex. 'pc6@college-b').
+   Le registre (liste + établissement actif) vit HORS de S, dans 'pc_etabs',
+   pour qu'un import de sauvegarde ou une synchro ne l'écrase jamais.
+   Cloud (Dropbox / Drive) : l'établissement par défaut reste à la racine
+   (data.json, backups/) ; les autres sont rangés sous etablissements/<id>/.
+   L'id est dérivé du nom : recréer « Collège B » sur un autre appareil
+   retrouve les mêmes fichiers dans le cloud.
+   Changer d'établissement = enregistrer, changer l'actif, recharger la page
+   (repart d'un état mémoire propre : poignées de fichiers, caches, S…). */
+const ETAB_REG_CLE='pc_etabs';
+const ETAB_DEFAUT='defaut';
+function _etabRegistre(){
+  let r=null;
+  try{ r=JSON.parse(localStorage.getItem(ETAB_REG_CLE)||'null'); }catch(e){ r=null; }
+  if(!r || !Array.isArray(r.liste)) r={actif:ETAB_DEFAUT, liste:[]};
+  if(!r.liste.some(e=>e && e.id===ETAB_DEFAUT)) r.liste.unshift({id:ETAB_DEFAUT, nom:'Mon établissement'});
+  if(!r.liste.some(e=>e && e.id===r.actif)) r.actif=ETAB_DEFAUT;
+  return r;
+}
+function _etabEcrire(r){ try{ localStorage.setItem(ETAB_REG_CLE, JSON.stringify(r)); }catch(e){} }
+function _etabActif(){ return _etabRegistre().actif; }
+function _etabNom(id){ const e=_etabRegistre().liste.find(x=>x.id===(id||_etabActif())); return e ? e.nom : ''; }
+/** Clé localStorage des données d'un établissement (actif par défaut). */
+function _etabCle(id){ id=id||_etabActif(); return id===ETAB_DEFAUT ? 'pc6' : 'pc6@'+id; }
+/** Suffixe des repères de synchro (vide pour l'établissement par défaut). */
+function _etabSuffixe(){ const id=_etabActif(); return id===ETAB_DEFAUT ? '' : '@'+id; }
+/** Préfixe des fichiers cloud (logique, sans « / » initial). */
+function _etabPrefixeCloud(){ const id=_etabActif(); return id===ETAB_DEFAUT ? '' : 'etablissements/'+id+'/'; }
+/** Chemin Dropbox de l'établissement actif. Idempotent : un chemin déjà préfixé ne l'est pas deux fois. */
+function _etabCheminDbx(p){
+  const pre=_etabPrefixeCloud(); p=String(p==null?'':p);
+  if(!pre) return p;
+  const P='/'+pre.replace(/\/$/,'');
+  const pl=p.toLowerCase(), Pl=P.toLowerCase();
+  if(pl===Pl || pl.indexOf(Pl+'/')===0) return p;
+  return P+(p ? (p.charAt(0)==='/' ? p : '/'+p) : '');
+}
+/** Inverse de _etabCheminDbx pour les chemins renvoyés par Dropbox (listings). */
+function _etabRetirerPrefixeDbx(p){
+  const pre=_etabPrefixeCloud(); if(!pre || typeof p!=='string') return p;
+  const P='/'+pre.replace(/\/$/,''); return p.toLowerCase().indexOf(P.toLowerCase()+'/')===0 ? p.slice(P.length) : p;
+}
+function _etabSlug(nom){
+  return String(nom||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40) || 'etab';
+}
+function _etabAjouter(nom){
+  nom=String(nom||'').trim(); if(!nom) return null;
+  const r=_etabRegistre(), base=_etabSlug(nom); let id=base, n=2;
+  while(id===ETAB_DEFAUT || r.liste.some(e=>e.id===id)) id=base+'-'+(n++);
+  r.liste.push({id, nom}); _etabEcrire(r); return id;
+}
+function _etabRenommer(id, nom){
+  nom=String(nom||'').trim(); if(!nom) return false;
+  const r=_etabRegistre(), e=r.liste.find(x=>x.id===id); if(!e) return false;
+  e.nom=nom; _etabEcrire(r); return true;   // l'id ne change pas : les données et le cloud suivent
+}
+/** Supprime un établissement INACTIF et ses données locales (le cloud n'est pas touché). */
+function _etabSupprimer(id){
+  if(id===ETAB_DEFAUT || id===_etabActif()) return false;
+  const r=_etabRegistre(); r.liste=r.liste.filter(x=>x.id!==id); _etabEcrire(r);
+  try{ localStorage.removeItem(_etabCle(id)); }catch(e){}
+  return true;
+}
+function _etabBasculer(id){
+  if(id===_etabActif()) return;
+  if(typeof _demoPubIsActive==='function' && _demoPubIsActive()){
+    showModal('Mode démo actif','Désactivez le mode démo (Réglages › Données) avant de changer d\u2019établissement.',null,true);
+    return;
+  }
+  try{ saveS(); }catch(e){}
+  const r=_etabRegistre(); if(!r.liste.some(x=>x.id===id)) return;
+  r.actif=id; _etabEcrire(r);
+  try{ localStorage.removeItem('planclasse_last_slot'); }catch(e){}   // créneau de l'autre EDT : sans objet ici
+  location.reload();
+}
+/** Pastille « 🏫 Nom ▾ » sous le titre, visible dès qu'il y a 2 établissements. */
+function _etabRendreBadge(){
+  const el=document.getElementById('m-etab'); if(!el) return;
+  const r=_etabRegistre();
+  if(r.liste.length<2){ el.textContent=''; el.style.display='none'; return; }
+  el.style.display='';
+  el.textContent='🏫 '+_etabNom()+' ▾';
+  el.title='Changer d\u2019établissement';
+  el.setAttribute('role','button'); el.setAttribute('tabindex','0');
+  el.onclick=_etabOuvrirSelecteur;
+  el.onkeydown=(e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); _etabOuvrirSelecteur(); } };
+}
+/** Pastille HTML pour l'en-tête de la home mobile ('' s'il n'y a qu'un établissement). */
+function _etabBadgeHtml(){
+  if(_etabRegistre().liste.length<2) return '';
+  return '<button type="button" class="hm-etab-btn" onclick="_etabOuvrirSelecteur()" title="Changer d\u2019établissement">🏫 '+escapeHtml(_etabNom())+' ▾</button>';
+}
+/** Petite fenêtre de choix de l'établissement (overlay autonome). */
+function _etabOuvrirSelecteur(){
+  const old=document.getElementById('etab-sel-bg'); if(old) old.remove();
+  const r=_etabRegistre();
+  const bg=document.createElement('div'); bg.id='etab-sel-bg';
+  bg.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9998;display:flex;align-items:center;justify-content:center';
+  bg.onclick=(e)=>{ if(e.target===bg) bg.remove(); };
+  const box=document.createElement('div');
+  box.style.cssText='background:var(--sur,#fff);color:var(--tx);border-radius:12px;padding:16px;min-width:280px;max-width:90vw;box-shadow:0 8px 32px rgba(0,0,0,.3)';
+  const t=document.createElement('div'); t.style.cssText='font-weight:700;font-size:15px;margin-bottom:10px'; t.textContent='Établissement';
+  box.appendChild(t);
+  r.liste.forEach(e=>{
+    const b=document.createElement('button'); b.type='button';
+    const on=e.id===r.actif;
+    b.textContent=(on?'✓ ':'')+e.nom;
+    b.style.cssText='display:block;width:100%;text-align:left;margin:4px 0;padding:9px 12px;border-radius:8px;font-size:14px;cursor:pointer;border:1px solid '+(on?'var(--acc)':'var(--brd)')+';background:'+(on?'var(--acc)':'var(--bg)')+';color:'+(on?'#fff':'var(--tx)');
+    b.onclick=()=>{ bg.remove(); _etabBasculer(e.id); };
+    box.appendChild(b);
+  });
+  const g=document.createElement('button'); g.type='button'; g.textContent='⚙️ Gérer les établissements…';
+  g.style.cssText='margin-top:8px;padding:6px 10px;border:none;background:none;color:var(--acc);font-size:12px;cursor:pointer';
+  g.onclick=()=>{ bg.remove(); try{ openParams(); showParamsTab('classe'); }catch(e){} };
+  box.appendChild(g);
+  bg.appendChild(box); document.body.appendChild(bg);
+}
+/** Réglages › Ma classe › Établissements. */
+function renderParamsEtabs(cible){
+  if(cible && cible.nodeType===1) renderParamsEtabs._cible=cible;
+  const vis=renderParamsEtabs._cible;
+  // Cible fournie (1er rendu, section pas encore insérée) → on l'utilise telle quelle ;
+  // re-rendu sans argument → dernière cible, si elle est toujours affichée.
+  const pane=(cible && cible.nodeType===1) ? cible : ((vis && vis.isConnected) ? vis : document.getElementById('params-pane-etabs'));
+  if(!pane) return;
+  pane.innerHTML='';
+  const r=_etabRegistre();
+  const help=document.createElement('div');
+  help.style.cssText='font-size:12px;color:var(--tx2);margin-bottom:10px;line-height:1.5';
+  help.textContent='Chaque établissement a ses propres classes, élèves, emploi du temps, horaires et réglages. '
+    +'La synchronisation cloud range chaque établissement à part. Sur un autre appareil, créez l\u2019établissement avec le même nom pour retrouver ses données.';
+  pane.appendChild(help);
+  const st='padding:5px 10px;border:1px solid var(--brd);border-radius:var(--r1);background:var(--sur);color:var(--tx);font-size:12px;cursor:pointer';
+  r.liste.forEach(e=>{
+    const on=e.id===r.actif;
+    const row=document.createElement('div');
+    row.style.cssText='display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid '+(on?'var(--acc)':'var(--brd)')+';border-radius:var(--r2);margin-bottom:6px;background:var(--sur)';
+    const inp=document.createElement('input'); inp.type='text'; inp.value=e.nom; inp.maxLength=60;
+    inp.style.cssText='flex:1;min-width:120px;padding:4px 7px;border:1px solid var(--brd);border-radius:var(--r1);font-size:13px;background:var(--bg);color:var(--tx)';
+    inp.onchange=()=>{ if(_etabRenommer(e.id, inp.value)) _etabRendreBadge(); else inp.value=e.nom; };
+    row.appendChild(inp);
+    if(on){
+      const tag=document.createElement('span'); tag.textContent='✓ Actif';
+      tag.style.cssText='font-size:12px;font-weight:700;color:var(--acc);padding:0 6px';
+      row.appendChild(tag);
+    }else{
+      const b=document.createElement('button'); b.type='button'; b.textContent='Ouvrir'; b.style.cssText=st;
+      b.onclick=()=>_etabBasculer(e.id); row.appendChild(b);
+      if(e.id!==ETAB_DEFAUT){
+        const d=document.createElement('button'); d.type='button'; d.textContent='🗑'; d.title='Supprimer cet établissement'; d.style.cssText=st;
+        d.onclick=()=>showModal('Supprimer « '+e.nom+' » ?',
+          'Toutes ses données enregistrées sur cet appareil (classes, élèves, EDT…) seront effacées. Les fichiers déjà synchronisés dans le cloud ne sont pas touchés.\nPensez à l\u2019ouvrir et à exporter une sauvegarde avant. Cette action est irréversible.',
+          ()=>{ _etabSupprimer(e.id); _etabRendreBadge(); renderParamsEtabs(); });
+        row.appendChild(d);
+      }
+    }
+    pane.appendChild(row);
+  });
+  const add=document.createElement('div'); add.style.cssText='display:flex;gap:8px;margin-top:10px';
+  const ni=document.createElement('input'); ni.type='text'; ni.placeholder='Nom du nouvel établissement'; ni.maxLength=60;
+  ni.style.cssText='flex:1;padding:5px 8px;border:1px solid var(--brd);border-radius:var(--r1);font-size:13px;background:var(--bg);color:var(--tx)';
+  const ab=document.createElement('button'); ab.type='button'; ab.textContent='＋ Ajouter';
+  ab.style.cssText='padding:5px 12px;border:1px solid var(--acc);border-radius:var(--r1);background:var(--acc);color:#fff;font-size:12px;cursor:pointer';
+  const ajouter=()=>{ const id=_etabAjouter(ni.value); if(!id) return; _etabRendreBadge(); renderParamsEtabs(); };
+  ab.onclick=ajouter; ni.onkeydown=(ev)=>{ if(ev.key==='Enter') ajouter(); };
+  add.appendChild(ni); add.appendChild(ab); pane.appendChild(add);
+}
 
 /* ══ V11.7.0 — NOMS D'AFFICHAGE DES CLASSES ══════════════════════════════════
    Le code interne d'une classe reste « niveau + numéro » (6e1, 6e2…) : c'est la
@@ -5001,7 +5179,8 @@ const N_SEATS=30, N_SUB=6;
    Les anciennes sauvegardes (sans S.clsNoms) restent valides telles quelles. */
 function clsNom(code){
   const c=String(code==null?'':code);
-  const n=(typeof S!=='undefined' && S && S.clsNoms) ? S.clsNoms[c] : '';
+  const N=(typeof S!=='undefined' && S && S.clsNoms) ? S.clsNoms : null;
+  const n=N ? (N[c] || N[c.toLowerCase()]) : '';   // V11.9.0 — « 6E1 » trouve aussi le nom de 6e1
   if(n && String(n).trim()) return String(n).trim();
   // V11.8.0 — lycée : « 2de1 » → « 2nde 1 », « tle3 » → « Tle 3 »
   const ly=/^(2de|1re|tle)(\d+)$/.exec(c);
@@ -6326,7 +6505,7 @@ function _mapEntreeUtile(e){
 }
 function loadS(){
   try{
-    const r=localStorage.getItem('pc6');
+    const r=localStorage.getItem(_etabCle());
     if(r){
       const parsed=JSON.parse(r);
       _clsMigrerNiveaux(parsed);   // V11.8.0
@@ -6861,7 +7040,7 @@ function saveS(opts){
   let raw=null;
   try{
     raw=JSON.stringify(S);
-    localStorage.setItem('pc6',raw);
+    localStorage.setItem(_etabCle(),raw);
   }catch(err){
     const premier=!_saveSKo;
     _saveSKo={cause:_saveSCause(err), ko:raw?Math.round(raw.length/1024):0, at:Date.now()};
@@ -7303,6 +7482,7 @@ function renderMobileMenu(){
       + '<div class="mdr-section">'
         + '<div class="mdr-section-label">Outils</div>'
         + '<div class="mdr-btn mdr-btn-full" onclick="_mdrAction(syncNowSmart)">🔄 Synchroniser</div>'
+        + (_etabRegistre().liste.length>1 ? '<div class="mdr-btn mdr-btn-full" onclick="_mdrAction(_etabOuvrirSelecteur)">🏫 '+escapeHtml(_etabNom())+' · changer</div>' : '')   // V11.9.0
         + '<label class="mdr-btn mdr-btn-full" style="cursor:pointer;display:flex;align-items:center;justify-content:center">'
           + '📂 Importer une sauvegarde'
           + '<input type="file" accept=".json" style="display:none" onchange="closeMobileMenu();importData(this)">'
@@ -7345,7 +7525,7 @@ function renderMobileMenu(){
   drawer.innerHTML=
     '<div class="mdr-header mdr-header-clickable" onclick="_mdrAction(backToMenu)" title="Retour au menu général">'
     +'<div class="mdr-cls-badge mdr-cls-badge-home">🏠'
-      +(clsCode?'<span class="mdr-cls-badge-code">'+escapeHtml(clsCode)+'</span>':'')
+      +(clsCode?'<span class="mdr-cls-badge-code">'+escapeHtml(clsNom(clsCode))+'</span>':'')
     +'</div>'
     +'<div class="mdr-ctx">'
       +'<div class="mdr-ctx-title">'+escapeHtml(ctxTitle)+'</div>'
@@ -8163,7 +8343,7 @@ function _hmRenderCard(ev, todayStr, isToday, now){
     + '</div>'
     + '<div class="hm-card-main">'
       + '<div class="hm-card-title">'
-        + escapeHtml(clsCode||dispSumShown)
+        + escapeHtml(clsCode ? clsNom(clsCode) : dispSumShown)   /* V11.9.0 */
         + (grpLbl?' <span class="hm-card-grp">'+escapeHtml(grpLbl)+'</span>':'')
         + (cancelled?' <span class="hm-card-cancelled-tag">ANNULÉ</span>':'')
       + '</div>'
@@ -8214,6 +8394,7 @@ function renderHomeMobile(){
       + '<div class="hm-sync-pill" id="hm-sync-pill" onclick="syncNowSmart&&syncNowSmart()" title="État de la synchronisation Dropbox (tap pour synchroniser maintenant)">'
         + '<span class="hm-sync-dot"></span><span class="hm-sync-pill-lbl">…</span>'
       + '</div>'
+      + _etabBadgeHtml()   // V11.9.0
       + '<div class="hm-spacer"></div>'
       + '<button class="hm-desktop-btn" onclick="_hmForceDesktop()" title="Afficher la home complète (sera oublié au rechargement)">↗ Desktop</button>'
     + '</div>';
@@ -10475,7 +10656,7 @@ function _ytpRenderIntro(body){
   dlBtn.onclick=async ()=>{
     try{
       // V020-v174 — passe par saveBlobFile (sélecteur Local/Dropbox)
-      const raw=localStorage.getItem('pc6')||'{}';
+      const raw=localStorage.getItem(_etabCle())||'{}';
       const blob=new Blob([raw],{type:'application/json'});
       const filename='planclasse-backup-passage-annee-'+new Date().toISOString().slice(0,10)+'.json';
       const res=await saveBlobFile(blob,filename,'application/json',{kind:'donnees'});
@@ -21660,10 +21841,12 @@ function renderParamsClasse(){
   const pane=document.getElementById('params-pane-classe');
   _paramsPaneSetup(pane);
   pane.appendChild(_paramsChips([
+    {id:'psec-etabs',label:'🏢 Établissements'},
     {id:'psec-structure',label:'🏫 Structure',state:'structure'},
     {id:'psec-base',label:'👥 Base élèves',state:'base'},
     {id:'psec-noms',label:'👤 Gestion'}
   ]));
+  pane.appendChild(_paramsSection('params-pane-etabs', renderParamsEtabs, '🏢', 'Établissements', 'Plusieurs établissements, chacun avec ses classes, son EDT et ses horaires.', 'psec-etabs', null));   // V11.9.0
   pane.appendChild(_paramsSection('params-pane-classes', renderParamsClasses, '🏫', 'Structure des classes', 'Niveaux actifs et nombre de classes par niveau.', 'psec-structure', 'structure'));
   pane.appendChild(_paramsSection('params-pane-base', renderParamsBase, '👥', 'Base élèves', 'Import de la base depuis Excel et état de l’import.', 'psec-base', 'base'));
   pane.appendChild(_paramsSection('params-pane-noms', renderParamsNoms, '👤', 'Gestion des informations élève', 'Ajout, suppression et noms d’usage par classe.', 'psec-noms', null));
@@ -23111,7 +23294,7 @@ function renderParamsClasses(cible){
   // cible visible et on la réutilise tant qu'elle est dans la page.
   if(cible && cible.nodeType===1) renderParamsClasses._cible=cible;
   const vis=renderParamsClasses._cible;
-  const pane=(vis && vis.isConnected) ? vis : document.getElementById('params-pane-classes');
+  const pane=(cible && cible.nodeType===1) ? cible : ((vis && vis.isConnected) ? vis : document.getElementById('params-pane-classes'));   // V11.9.0 — cible explicite prioritaire
   pane.innerHTML='';
 
   const intro=document.createElement('div');
@@ -26061,7 +26244,7 @@ function renderParamsStockage(){
   }
 
   const LIMIT_MB=5;
-  const raw=localStorage.getItem('pc6')||'{}';
+  const raw=localStorage.getItem(_etabCle())||'{}';
   const totalBytes=new Blob([raw]).size;
   const totalMB=totalBytes/1024/1024;
   const pct=Math.min(100,(totalMB/LIMIT_MB)*100);
@@ -26128,7 +26311,7 @@ function renderParamsStockage(){
 
   const importLabel=document.createElement('label'); importLabel.className='bs'; importLabel.style.cssText='font-size:12px;padding:6px 16px;cursor:pointer;display:inline-flex;align-items:center'; importLabel.textContent='📥 Importer une sauvegarde';
   const importInp=document.createElement('input'); importInp.type='file'; importInp.accept='.json'; importInp.style.display='none';
-  importInp.onchange=(e)=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=(ev)=>{try{const data=JSON.parse(ev.target.result);showModal('Restaurer les données ?','Toutes les données actuelles seront remplacées.',()=>{localStorage.setItem('pc6',JSON.stringify(data));location.reload();});}catch(err){showModal('Erreur','Fichier JSON invalide.',null,true);}};reader.readAsText(file);};
+  importInp.onchange=(e)=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=(ev)=>{try{const data=JSON.parse(ev.target.result);showModal('Restaurer les données ?','Toutes les données actuelles seront remplacées.',()=>{localStorage.setItem(_etabCle(),JSON.stringify(data));location.reload();});}catch(err){showModal('Erreur','Fichier JSON invalide.',null,true);}};reader.readAsText(file);};
   importLabel.appendChild(importInp); actWrap.appendChild(importLabel);
 
   if(pct>70){
@@ -44785,7 +44968,7 @@ async function initSyncFileHandle(){
   syncFileInitPromise=(async()=>{
     if(!window.showOpenFilePicker||!window.indexedDB) return null;
     try{
-      const handle=await readPersistedHandle('sync-file');
+      const handle=await readPersistedHandle('sync-file'+_etabSuffixe());
       if(!handle) return null;
       const perm=await handle.queryPermission({mode:'readwrite'});
       if(perm==='granted'){
@@ -45250,7 +45433,7 @@ async function chooseSyncFile(){
     });
     syncFileHandle=handle;
     if(window.indexedDB){
-      try{ await persistHandle('sync-file',handle); }catch(e){ console.warn('Persistance du fichier de synchro impossible',e); }
+      try{ await persistHandle('sync-file'+_etabSuffixe(),handle); }catch(e){ console.warn('Persistance du fichier de synchro impossible',e); }
     }
     const prefs=getSyncPrefs();
     prefs.fileName=handle.name||'planclasse-sync.json';
@@ -45393,7 +45576,7 @@ async function syncNow(){
     if(remoteStamp>localStamp || (!remoteStamp && !localStamp && remoteLastModified>0)){
       try{ _vivAvantImport(remoteData); }catch(e){}   // V11.4.13 — le plus récent de cet ordinateur est gardé
       setSyncKnowledge(remoteData,handle,remoteFile,remoteText);
-      localStorage.setItem('pc6',JSON.stringify(remoteData));
+      localStorage.setItem(_etabCle(),JSON.stringify(remoteData));
       sessionStorage.setItem('planclasseSyncNotice','Données mises à jour depuis « '+(handle.name||'planclasse-sync.json')+' ».');
       location.reload();
       return;
@@ -45414,7 +45597,7 @@ async function syncNow(){
     if(e&&e.name==='AbortError') return;
     if(e&&e.name==='NotFoundError'){
       syncFileHandle=null;
-      try{ if(window.indexedDB) await clearPersistedHandle('sync-file'); }catch(err){ console.warn(err); }
+      try{ if(window.indexedDB) await clearPersistedHandle('sync-file'+_etabSuffixe()); }catch(err){ console.warn(err); }
     }
     showModal('Synchronisation impossible',String((e&&e.message)||e||'Erreur inconnue'),null,true);
   }
@@ -55070,6 +55253,7 @@ window.addEventListener('load',()=>{
   }catch(e){}
   // Phase 1 demi-groupes — diagnostic détection
   try{ if(typeof _pc91LogDetectedGroupes==='function') _pc91LogDetectedGroupes(); }catch(e){}
+  try{ _etabRendreBadge(); }catch(e){}   // V11.9.0 — établissement actif
   // V020-v170 — Affichage de la version dans le header
   try{
     const verEl=document.getElementById('m-version');
@@ -59671,7 +59855,7 @@ function _demoPubInstallSession(opts){
   opts = opts || {};
   // 1. Sauvegarder le S courant en mémoire (pour le restaurer après build)
   const previousS = JSON.parse(JSON.stringify(S));
-  const previousLS = localStorage.getItem('pc6');
+  const previousLS = localStorage.getItem(_etabCle());
 
   try {
     // 2. Construire la base démo et la POSER comme S vivant pour pouvoir
@@ -59727,7 +59911,7 @@ function _demoPubInstallSession(opts){
     Object.keys(S).forEach(k => delete S[k]);
     Object.assign(S, previousS);
     if(previousLS != null){
-      localStorage.setItem('pc6', previousLS);
+      localStorage.setItem(_etabCle(), previousLS);
     } else {
       // V034-v181.14.12 — Bug fix : app vierge (jamais de pc6 avant la démo).
       // Sans cet else, pc6 reste pollué par les saveS() faits pendant
@@ -59735,7 +59919,7 @@ function _demoPubInstallSession(opts){
       // dans pc6_real_backup. Conséquence : à la désactivation, "real_backup"
       // (en fait du résidu de démo) est restauré → traces de démo après sortie.
       // Fix : si rien n'existait avant la démo, ne laisser rien après non plus.
-      try { localStorage.removeItem('pc6'); } catch(e){}
+      try { localStorage.removeItem(_etabCle()); } catch(e){}
     }
     if(typeof invalidateYearSlotsCache === 'function') invalidateYearSlotsCache();
     if(typeof invalidateLayoutCache === 'function') invalidateLayoutCache();
@@ -59792,7 +59976,7 @@ function _demoPubActivate(){
 // Étape finale de l'activation : swap pc6 ↔ pc6_demo + reload
 function _demoPubFinalizeActivation(){
   try {
-    const realData = localStorage.getItem('pc6');
+    const realData = localStorage.getItem(_etabCle());
     if(realData != null){
       localStorage.setItem('pc6_real_backup', realData);
     } else {
@@ -59803,7 +59987,7 @@ function _demoPubFinalizeActivation(){
       alert('Données démo introuvables.');
       return;
     }
-    localStorage.setItem('pc6', demoData);
+    localStorage.setItem(_etabCle(), demoData);
     localStorage.setItem(_DEMO_PUBLIC_ACTIVE_KEY, '1');
     // Reload pour que tout l'état JS reparte de pc6 (qui est maintenant la démo)
     window.location.reload();
@@ -59818,14 +60002,14 @@ function _demoPubDeactivate(){
   try {
     // Avant de quitter, on sauvegarde l'état démo courant pour permettre
     // à l'utilisateur de retrouver SES données démo s'il réactive.
-    const currentDemo = localStorage.getItem('pc6');
+    const currentDemo = localStorage.getItem(_etabCle());
     if(currentDemo) localStorage.setItem(_DEMO_PUBLIC_DATA_KEY, currentDemo);
 
     const realBackup = localStorage.getItem('pc6_real_backup');
     if(realBackup != null){
-      localStorage.setItem('pc6', realBackup);
+      localStorage.setItem(_etabCle(), realBackup);
     } else {
-      localStorage.removeItem('pc6');
+      localStorage.removeItem(_etabCle());
     }
     localStorage.removeItem(_DEMO_PUBLIC_ACTIVE_KEY);
     localStorage.removeItem('pc6_real_backup');
@@ -79175,7 +79359,7 @@ async function exportData(){
   const data=JSON.stringify(S, null, 2);
   const now=new Date();
   const stamp=`${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
-  const filename=`planclasse-backup-${stamp}.json`;
+  const filename=`planclasse-backup-${_etabActif()===ETAB_DEFAUT?'':_etabActif()+'-'}${stamp}.json`;   // V11.9.0
   const blob=new Blob([data],{type:'application/json'});
   const res=await saveBlobFile(blob,filename,'application/json');
   const st=document.getElementById('export-status');
@@ -83667,7 +83851,7 @@ function _renderCompBilanClasse(pane, classes, records, st){
     if(classes.length>1){
       const tdC=document.createElement('td');
       tdC.style.cssText='padding:5px 6px;border-bottom:1px solid var(--brd);border-right:1px solid var(--brd);font-size:10px;color:var(--tx3);text-align:center';
-      tdC.textContent=cls;
+      tdC.textContent=clsNom(cls);
       tr.appendChild(tdC);
     }
     compIdsList.forEach(it=>{
@@ -86242,6 +86426,7 @@ function analyseCopy(){
   }
 
   async function dbxUpload(path, content, mode){
+    path = _etabCheminDbx(path);   // V11.9.0 — établissement actif
     const token = await getValidAccessToken();
     const blob = (typeof content === 'string')
       ? new Blob([content], {type:'application/octet-stream'})
@@ -86273,6 +86458,7 @@ function analyseCopy(){
   }
 
   async function dbxDownload(path){
+    path = _etabCheminDbx(path);   // V11.9.0
     const token = await getValidAccessToken();
     const r = await fetch(DBX_CONTENT + '/files/download', {
       method:'POST',
@@ -86297,6 +86483,7 @@ function analyseCopy(){
   }
 
   async function dbxGetMetadata(path){
+    path = _etabCheminDbx(path);   // V11.9.0
     const token = await getValidAccessToken();
     const r = await fetch(DBX_API + '/files/get_metadata', {
       method:'POST',
@@ -86320,6 +86507,7 @@ function analyseCopy(){
   // V020-v175 — Liste un dossier Dropbox (non récursif par défaut)
   // Retourne le tableau d'entries (folder/file) ou null si dossier inexistant
   async function dbxListFolder(path, recursive){
+    path = _etabCheminDbx(path||'');   // V11.9.0
     const token = await getValidAccessToken();
     const entries = [];
     let cursor = null;
@@ -86340,7 +86528,9 @@ function analyseCopy(){
         throw new Error('list_folder échoué : ' + r.status + ' ' + txt);
       }
       const data = await r.json();
-      if(Array.isArray(data.entries)) entries.push(...data.entries);
+      if(Array.isArray(data.entries)) entries.push(...data.entries.map(e=>{   // V11.9.0 — chemins rendus relatifs à l'établissement
+        if(e && typeof e==='object'){ e.path_lower=_etabRetirerPrefixeDbx(e.path_lower); e.path_display=_etabRetirerPrefixeDbx(e.path_display); }
+        return e; }));
       if(!data.has_more) break;
       cursor = data.cursor;
     }
@@ -86349,6 +86539,7 @@ function analyseCopy(){
 
   // V020-v175 — Supprime un fichier ou dossier Dropbox
   async function dbxDelete(path){
+    path = _etabCheminDbx(path);   // V11.9.0
     const token = await getValidAccessToken();
     const r = await fetch(DBX_API + '/files/delete_v2', {
       method:'POST',
@@ -86370,11 +86561,11 @@ function analyseCopy(){
   // Sert à la détection de conflit : si local ET distant ont avancé depuis
   // ce repère, on a une vraie divergence à résoudre.
   async function getLastSeenRemoteStamp(){
-    try { return (await idbGet('lastSeenRemoteStamp')) || 0; }
+    try { return (await idbGet('lastSeenRemoteStamp'+_etabSuffixe())) || 0; }   // V11.9.0
     catch(e){ return 0; }
   }
   async function setLastSeenRemoteStamp(stamp){
-    try { await idbSet('lastSeenRemoteStamp', stamp || 0); }
+    try { await idbSet('lastSeenRemoteStamp'+_etabSuffixe(), stamp || 0); }   // V11.9.0
     catch(e){ console.warn('[dbx] setLastSeen failed', e); }
   }
   async function hasUnpushedLocalChanges(){
@@ -86966,7 +87157,12 @@ function analyseCopy(){
 
   var _token = null, _tokenExp = 0, _tokenClient = null, _idCache = {};
 
-  function _key(n){ return String(n || '').replace(/^\/+/, ''); }
+  function _key(n){
+    var k = String(n || '').replace(/^\/+/, '');
+    // V11.9.0 — établissement actif (idempotent : _key est rappelé sur une clé déjà préfixée)
+    var pre = (typeof _etabPrefixeCloud === 'function') ? _etabPrefixeCloud() : '';
+    return (pre && k.indexOf(pre) !== 0) ? pre + k : k;
+  }
   function _now(){ return (typeof Date !== 'undefined' && Date.now) ? Date.now() : 0; }
 
   // — Helpers PURS (testables sandbox) —
@@ -87181,8 +87377,8 @@ function analyseCopy(){
   function _nowStamp(){ var d = new Date(); return d.getFullYear() + _p2(d.getMonth()+1) + _p2(d.getDate()) + '-' + _p2(d.getHours()) + _p2(d.getMinutes()); }
   function _monthFolder(){ var d = new Date(); return d.getFullYear() + '-' + _p2(d.getMonth()+1); }
 
-  function _getLastSeen(pid){ try { return parseInt(localStorage.getItem('pcSyncSeen_' + pid) || '0', 10) || 0; } catch(e){ return 0; } }
-  function _setLastSeen(pid, v){ try { localStorage.setItem('pcSyncSeen_' + pid, String(v || 0)); } catch(e){} }
+  function _getLastSeen(pid){ try { return parseInt(localStorage.getItem('pcSyncSeen_' + pid + _etabSuffixe()) || '0', 10) || 0; } catch(e){ return 0; } }
+  function _setLastSeen(pid, v){ try { localStorage.setItem('pcSyncSeen_' + pid + _etabSuffixe(), String(v || 0)); } catch(e){} }
 
   function _applyRemote(remoteData){
     if(!remoteData || typeof remoteData !== 'object') throw new Error('Données distantes invalides');
