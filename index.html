@@ -4974,7 +4974,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.9.0';
+const APP_VERSION = 'v11.10.0';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -5106,11 +5106,151 @@ function _etabOuvrirSelecteur(){
     b.onclick=()=>{ bg.remove(); _etabBasculer(e.id); };
     box.appendChild(b);
   });
+  const sem=document.createElement('button'); sem.type='button'; sem.textContent='🗓 Semaine — tous établissements';   // V11.10.0
+  sem.style.cssText='display:block;width:100%;text-align:left;margin:10px 0 0;padding:8px 12px;border-radius:8px;font-size:13px;cursor:pointer;border:1px dashed var(--acc);background:none;color:var(--acc)';
+  sem.onclick=()=>{ bg.remove(); _etabSemaineOuvrir(); };
+  box.appendChild(sem);
   const g=document.createElement('button'); g.type='button'; g.textContent='⚙️ Gérer les établissements…';
   g.style.cssText='margin-top:8px;padding:6px 10px;border:none;background:none;color:var(--acc);font-size:12px;cursor:pointer';
   g.onclick=()=>{ bg.remove(); try{ openParams(); showParamsTab('classe'); }catch(e){} };
   box.appendChild(g);
   bg.appendChild(box); document.body.appendChild(bg);
+}
+
+/* ══ V11.10.0 — VUE SEMAINE « TOUS ÉTABLISSEMENTS » (lecture seule) ═══════════
+   Affiche, jour par jour, les cours de TOUS les établissements, une couleur par
+   établissement, et signale les chevauchements (deux cours en même temps dans
+   deux établissements).
+   Principe : on relit les données de chaque établissement dans le localStorage
+   et on réutilise resolveDay() / extractClassCode() / clsNom() TELS QUELS en
+   remplaçant S le temps d'un calcul (_etabAvecDonnees). Pendant ce calcul,
+   saveS est neutralisé : resolveDay peut appeler saveS() (réparation de
+   startLundi) et écrirait sinon les données d'un autre établissement dans
+   l'établissement actif. Rien n'est jamais enregistré depuis cette vue. */
+const ETAB_COULEURS=['#2563EB','#D97706','#059669','#7C3AED','#DB2777','#0891B2','#65A30D','#B45309'];
+function _etabCouleur(id){
+  const i=_etabRegistre().liste.findIndex(e=>e.id===id);
+  return ETAB_COULEURS[(i<0?0:i)%ETAB_COULEURS.length];
+}
+/** Données d'un établissement (copie lue dans le localStorage ; S lui-même pour l'actif). */
+function _etabLireDonnees(id){
+  if(id===_etabActif()) return S;
+  let st=null;
+  try{ st=JSON.parse(localStorage.getItem(_etabCle(id))||'null'); }catch(e){ st=null; }
+  if(!st || typeof st!=='object') return null;
+  // Mêmes compléments minimaux qu'à l'import, pour que resolveDay ne casse pas
+  if(!st.edt) st.edt=defaultEdtConfig();
+  if(!st.edt.periodes) st.edt.periodes=defaultEdtConfig().periodes;
+  if(!st.edt.vacances) st.edt.vacances=[...VACANCES_DEFAULT];
+  if(!st.edt.overrides) st.edt.overrides=[];
+  if(!st.cl) st.cl={};
+  _clsMigrerNiveaux(st);
+  return st;
+}
+/** Exécute fn() avec S = st, saveS neutralisé, puis restaure TOUJOURS l'état. */
+function _etabAvecDonnees(st, fn){
+  if(st===S) return fn();
+  const S0=S, save0=saveS;
+  S=st; saveS=function(){};
+  try{ return fn(); }
+  finally{ S=S0; saveS=save0; }
+}
+/** Cours d'une journée pour un établissement : [{debut, fin, deb, fn, lib, sous, annule}] ou {vacances:true}. */
+function _etabCoursDuJour(id, dateStr){
+  const st=_etabLireDonnees(id); if(!st) return {cours:[], vacances:false};
+  return _etabAvecDonnees(st, ()=>{
+    let r; try{ r=resolveDay(dateStr); }catch(e){ return {cours:[], vacances:false, erreur:true}; }
+    const cours=(r.events||[]).map(ev=>{
+      const code=extractClassCode(ev.summary)||'';
+      const sous=String(ev.summary||'').replace(/^[^-]+-\s*/,'');
+      return { deb:ev.start.getHours()*60+ev.start.getMinutes(), fn:ev.end.getHours()*60+ev.end.getMinutes(),
+               debut:formatHHMM(ev.start), fin:formatHHMM(ev.end),
+               lib: code ? clsNom(code) : (sous || ev.summary || 'Cours'),
+               sous: (code && sous && extractClassCode(sous)!==code) ? sous : '',   // pas de redite « 3E1 » sous le nom de la classe
+               salle: ev.location||'', annule: !!ev.cancelled };
+    });
+    return {cours, vacances:!!r.isVacance};
+  });
+}
+let _etabSemLundi=null;   // lundi affiché (Date à midi)
+function _etabSemaineOuvrir(){
+  const now=(typeof _appNow==='function') ? _appNow() : new Date();
+  const d=new Date(now); d.setHours(12,0,0,0);
+  d.setDate(d.getDate()-((d.getDay()+6)%7));   // recule au lundi
+  _etabSemLundi=d;
+  _etabSemaineRendre();
+}
+function _etabSemaineFermer(){ const bg=document.getElementById('etab-sem-bg'); if(bg) bg.remove(); }
+function _etabSemaineRendre(){
+  _etabSemaineFermer();
+  const r=_etabRegistre();
+  const el=(tag, css, txt)=>{ const e=document.createElement(tag); if(css) e.style.cssText=css; if(txt!=null) e.textContent=txt; return e; };
+  const bg=el('div','position:fixed;inset:0;background:var(--bg,#F5F3EE);z-index:9997;display:flex;flex-direction:column;color:var(--tx)');
+  bg.id='etab-sem-bg';
+
+  // ── En-tête : navigation semaine + légende ──
+  const JOURS=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
+  const jours=JOURS.map((nom,i)=>{ const d=new Date(_etabSemLundi); d.setDate(d.getDate()+i); return {nom, d, ds:toDateStr(d)}; });
+  const fmt=(d)=>d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+  const hd=el('div','display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px;background:var(--sur,#fff);border-bottom:1px solid var(--brd)');
+  const btn=(t, fn, ti)=>{ const b=el('button','padding:5px 11px;border:1px solid var(--brd);border-radius:8px;background:var(--sur,#fff);color:var(--tx);font-size:13px;cursor:pointer',t); b.type='button'; if(ti) b.title=ti; b.onclick=fn; return b; };
+  hd.appendChild(btn('✕', _etabSemaineFermer, 'Fermer'));
+  hd.appendChild(el('div','font-weight:700;font-size:16px;margin:0 6px','🗓 Semaine — tous établissements'));
+  hd.appendChild(btn('‹', ()=>{ _etabSemLundi.setDate(_etabSemLundi.getDate()-7); _etabSemaineRendre(); }, 'Semaine précédente'));
+  hd.appendChild(el('div','font-size:14px;min-width:150px;text-align:center', fmt(jours[0].d)+' – '+fmt(jours[4].d)));
+  hd.appendChild(btn('›', ()=>{ _etabSemLundi.setDate(_etabSemLundi.getDate()+7); _etabSemaineRendre(); }, 'Semaine suivante'));
+  hd.appendChild(btn('Aujourd’hui', _etabSemaineOuvrir));
+  const leg=el('div','display:flex;gap:10px;flex-wrap:wrap;margin-left:auto;font-size:12px');
+  r.liste.forEach(e=>{ const l=el('span','display:inline-flex;align-items:center;gap:5px'); l.appendChild(el('span','width:11px;height:11px;border-radius:3px;background:'+_etabCouleur(e.id))); l.appendChild(document.createTextNode(e.nom+(e.id===r.actif?' (ouvert)':''))); leg.appendChild(l); });
+  hd.appendChild(leg);
+  bg.appendChild(hd);
+
+  // ── Collecte : cours de chaque établissement, jour par jour ──
+  const data=jours.map(j=>{
+    const items=[], vac=[];
+    r.liste.forEach(e=>{
+      const res=_etabCoursDuJour(e.id, j.ds);
+      if(res.vacances) vac.push(e);
+      res.cours.forEach(c=>items.push(Object.assign({etab:e}, c)));
+    });
+    items.sort((a,b)=>a.deb-b.deb || a.fn-b.fn);
+    // Chevauchement : deux cours NON annulés d'établissements DIFFÉRENTS qui se recouvrent
+    items.forEach((a,i)=>{ items.forEach((b,k)=>{ if(i!==k && !a.annule && !b.annule && a.etab.id!==b.etab.id && a.deb<b.fn && b.deb<a.fn) a.conflit=true; }); });
+    return {j, items, vac};
+  });
+  const avecSamedi=data[5].items.length>0;
+
+  // ── Grille : une colonne par jour ──
+  const auj=toDateStr((typeof _appNow==='function') ? _appNow() : new Date());
+  const grille=el('div','flex:1;overflow:auto;display:grid;grid-template-columns:repeat('+(avecSamedi?6:5)+',minmax(170px,1fr));gap:10px;padding:14px 16px');
+  data.slice(0, avecSamedi?6:5).forEach(({j, items, vac})=>{
+    const col=el('div','display:flex;flex-direction:column;gap:6px;min-width:0');
+    const t=el('div','font-weight:700;font-size:13px;padding:4px 2px;border-bottom:2px solid '+(j.ds===auj?'var(--acc)':'var(--brd)'), j.nom+' '+fmt(j.d));
+    col.appendChild(t);
+    vac.forEach(e=>col.appendChild(el('div','font-size:12px;color:var(--tx2);padding:4px 8px;border-left:4px solid '+_etabCouleur(e.id)+';background:var(--sur,#fff);border-radius:6px','🏖 Vacances · '+e.nom)));
+    if(!items.length && !vac.length) col.appendChild(el('div','font-size:12px;color:var(--tx3);padding:6px 2px','Aucun cours'));
+    items.forEach(c=>{
+      const coul=_etabCouleur(c.etab.id);
+      const card=el('div','padding:6px 9px;border-radius:8px;background:var(--sur,#fff);border:1px solid '+(c.conflit?'#DC2626':'var(--brd)')+';border-left:5px solid '+coul+';font-size:12.5px;line-height:1.35'+(c.annule?';opacity:.55;text-decoration:line-through':''));
+      const l1=el('div','display:flex;justify-content:space-between;gap:6px');
+      l1.appendChild(el('b',null,c.lib));
+      l1.appendChild(el('span','color:var(--tx2);white-space:nowrap',c.debut+'–'+(c.fin||'')));
+      card.appendChild(l1);
+      const det=[c.etab.nom].concat(c.salle?[c.salle]:[]).join(' · ');
+      card.appendChild(el('div','color:'+coul+';font-size:11.5px;font-weight:600',det));
+      if(c.sous && c.sous!==c.lib) card.appendChild(el('div','color:var(--tx3);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap',c.sous));
+      if(c.conflit) card.appendChild(el('div','color:#DC2626;font-size:11px;font-weight:700','⚠ Chevauche un cours d’un autre établissement'));
+      if(c.etab.id!==r.actif){
+        card.style.cursor='pointer'; card.title='Ouvrir '+c.etab.nom;
+        card.onclick=()=>showModal('Ouvrir « '+c.etab.nom+' » ?','La vue semaine est en lecture seule. Pour modifier ce cours, il faut basculer sur cet établissement.',()=>_etabBasculer(c.etab.id));
+      }
+      col.appendChild(card);
+    });
+    grille.appendChild(col);
+  });
+  bg.appendChild(grille);
+  bg.tabIndex=-1; bg.onkeydown=(e)=>{ if(e.key==='Escape') _etabSemaineFermer(); };
+  document.body.appendChild(bg); bg.focus();
 }
 /** Réglages › Ma classe › Établissements. */
 function renderParamsEtabs(cible){
@@ -5161,6 +5301,11 @@ function renderParamsEtabs(cible){
   const ajouter=()=>{ const id=_etabAjouter(ni.value); if(!id) return; _etabRendreBadge(); renderParamsEtabs(); };
   ab.onclick=ajouter; ni.onkeydown=(ev)=>{ if(ev.key==='Enter') ajouter(); };
   add.appendChild(ni); add.appendChild(ab); pane.appendChild(add);
+  if(r.liste.length>1){   // V11.10.0
+    const sb=document.createElement('button'); sb.type='button'; sb.textContent='🗓 Voir la semaine — tous établissements';
+    sb.style.cssText='margin-top:10px;padding:6px 12px;border:1px solid var(--acc);border-radius:var(--r1);background:var(--sur);color:var(--acc);font-size:12px;cursor:pointer';
+    sb.onclick=_etabSemaineOuvrir; pane.appendChild(sb);
+  }
 }
 
 /* ══ V11.7.0 — NOMS D'AFFICHAGE DES CLASSES ══════════════════════════════════
