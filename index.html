@@ -4611,8 +4611,9 @@ window._simHandleDisable = _simHandleDisable;
     <!-- VACANCES -->
     <div id="edt-pane-vacances" style="display:none">
       <div class="edt-section">
-        <div class="edt-section-title">🏖 Vacances scolaires &amp; jours fériés — Zone C (Versailles)</div>
-        <p style="font-size:11px;color:var(--tx3);margin-bottom:.8rem">Les dates officielles 2025-2026 sont pré-chargées. Vous pouvez en ajouter ou supprimer.<br>Comme dans le calendrier officiel, le début est le samedi de fin des cours et la fin le lundi de reprise : ce samedi et ce lundi restent des jours de classe.</p>
+        <div class="edt-section-title" id="edt-vac-titre">🏖 Vacances scolaires &amp; jours fériés</div>
+        <div id="edt-vac-zone" style="margin-bottom:.6rem"></div>
+        <p style="font-size:11px;color:var(--tx3);margin-bottom:.8rem">Les dates officielles 2026-2027 de la zone choisie sont pré-chargées. Vous pouvez en ajouter, en modifier ou en supprimer.<br>Comme dans le calendrier officiel, le début est le samedi de fin des cours et la fin le lundi de reprise : ce samedi et ce lundi restent des jours de classe.</p>
         <div id="edt-vac-list"></div>
         <button class="add-btn-small" style="margin-top:.6rem" onclick="addVacance()">+ Ajouter une période</button>
       </div>
@@ -4974,7 +4975,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.15.0';
+const APP_VERSION = 'v11.16.0';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -5518,6 +5519,141 @@ const VACANCES_DEFAULT=[
   {id:'f10',label:'Fête Nationale',       debut:'2027-07-14', fin:'2027-07-14'},
 ];
 
+/* V11.16.0 — Calendriers officiels 2026-2027 des trois zones (education.gouv.fr,
+   calendrier scolaire, consulté le 20/12/2026). Même convention que ci-dessus :
+   debut = samedi de fin des cours, fin = lundi de reprise ; été : fin = 31/08.
+   Ids v1…v5 identiques d'une zone à l'autre (les entrées ajoutées à la main ont
+   un id 'v'+horodatage et ne sont jamais remplacées par un changement de zone). */
+const VACANCES_ANNEE='2026-2027';
+const VACANCES_ZONES={
+  A:[{id:'v1',label:'Toussaint',debut:'2026-10-17',fin:'2026-11-02'},{id:'v2',label:'Noël',debut:'2026-12-19',fin:'2027-01-04'},
+     {id:'v3',label:'Hiver',debut:'2027-02-13',fin:'2027-03-01'},{id:'v4',label:'Printemps',debut:'2027-04-10',fin:'2027-04-26'},
+     {id:'v5',label:'Été',debut:'2027-07-03',fin:'2027-08-31'}],
+  B:[{id:'v1',label:'Toussaint',debut:'2026-10-17',fin:'2026-11-02'},{id:'v2',label:'Noël',debut:'2026-12-19',fin:'2027-01-04'},
+     {id:'v3',label:'Hiver',debut:'2027-02-20',fin:'2027-03-08'},{id:'v4',label:'Printemps',debut:'2027-04-17',fin:'2027-05-03'},
+     {id:'v5',label:'Été',debut:'2027-07-03',fin:'2027-08-31'}],
+  C:VACANCES_DEFAULT.filter(v=>String(v.id).charAt(0)!=='f').map(v=>Object.assign({},v))
+};
+const VACANCES_ZONES_ACAD={
+  A:'Besançon, Bordeaux, Clermont-Ferrand, Dijon, Grenoble, Limoges, Lyon, Poitiers',
+  B:'Aix-Marseille, Amiens, Lille, Nancy-Metz, Nantes, Nice, Normandie, Orléans-Tours, Reims, Rennes, Strasbourg',
+  C:'Créteil, Montpellier, Paris, Toulouse, Versailles'
+};
+const _VAC_ID_OFFICIEL=/^v[1-5]$/;
+/** V11.16.0 — Zone de l'établissement (S.edt.zone), ou '' si jamais choisie. */
+function _vacZone(){ return (S && S.edt && /^[ABC]$/.test(S.edt.zone||'')) ? S.edt.zone : ''; }
+/** V11.16.0 — Remplace les périodes officielles (v1…v5) par celles de la zone z.
+ *  Les jours fériés et les congés ajoutés à la main ne bougent pas. */
+function _vacAppliquerZone(z){
+  if(!VACANCES_ZONES[z]) return false;
+  if(!S.edt.vacances) S.edt.vacances=[];
+  const garde=S.edt.vacances.filter(v=>!(v && _VAC_ID_OFFICIEL.test(String(v.id||''))));
+  S.edt.vacances=VACANCES_ZONES[z].map(v=>Object.assign({},v)).concat(garde);
+  S.edt.zone=z; S.edt.vacancesSource='officiel '+VACANCES_ANNEE;
+  saveS(); return true;
+}
+/** V11.16.0 — Contenu d'un fichier de vacances. tout=true : les trois zones
+ *  officielles (pour partager un calendrier complet) ; sinon le calendrier actuel. */
+function _vacExportContenu(tout){
+  const feries=(S.edt.vacances||[]).filter(v=>String(v.id||'').charAt(0)==='f');
+  const base={type:'pdc-vacances', version:1, annee:VACANCES_ANNEE, exporte:new Date().toISOString().slice(0,10)};
+  if(tout){
+    const zones={}; ['A','B','C'].forEach(z=>{ zones[z]=VACANCES_ZONES[z].map(v=>Object.assign({},v)); });
+    return Object.assign(base, {zones, feries:VACANCES_DEFAULT.filter(v=>String(v.id).charAt(0)==='f')});
+  }
+  const z=_vacZone()||'?';
+  const zones={}; zones[z]=(S.edt.vacances||[]).filter(v=>String(v.id||'').charAt(0)!=='f');
+  return Object.assign(base, {zones, feries});
+}
+function _vacExporter(tout){
+  const c=_vacExportContenu(tout);
+  const nom='vacances-'+VACANCES_ANNEE+'-'+(tout ? 'zones-ABC' : ('zone-'+(_vacZone()||'perso')))+'.json';
+  const blob=new Blob([JSON.stringify(c, null, 2)], {type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nom; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+/** V11.16.0 — Lit un fichier de vacances. Renvoie {zones:{A:[…]…}, feries:[…], annee}
+ *  ou lance une erreur lisible. Accepte aussi un simple tableau de périodes. */
+function _vacLireFichier(texte){
+  let d; try{ d=JSON.parse(texte); }catch(e){ throw new Error('Le fichier n’est pas un JSON valide.'); }
+  const okPer=v=>v && /^\d{4}-\d\d-\d\d$/.test(v.debut||'') && /^\d{4}-\d\d-\d\d$/.test(v.fin||'') && v.fin>=v.debut;
+  const nettoie=(L,ferie)=>(Array.isArray(L)?L:[]).filter(okPer).map((v,i)=>({
+    id: ferie ? ('f'+(i+1)) : (_VAC_ID_OFFICIEL.test(String(v.id||'')) ? v.id : 'v'+(i+1)),
+    label:String(v.label||v.nom||(ferie?'Férié':'Vacances')).slice(0,60), debut:v.debut, fin:v.fin }));
+  if(Array.isArray(d)){
+    const L=nettoie(d.filter(v=>String((v&&v.id)||'').charAt(0)!=='f'),false);
+    if(!L.length) throw new Error('Aucune période de vacances valide dans ce fichier.');
+    return {annee:'', zones:{'?':L}, feries:nettoie(d.filter(v=>String((v&&v.id)||'').charAt(0)==='f'),true)};
+  }
+  if(!d || d.type!=='pdc-vacances' || !d.zones) throw new Error('Ce fichier n’est pas un fichier de vacances PlanClasse.');
+  const zones={}; Object.keys(d.zones).forEach(z=>{ const L=nettoie(d.zones[z],false); if(L.length) zones[z]=L; });
+  if(!Object.keys(zones).length) throw new Error('Aucune période de vacances valide dans ce fichier.');
+  return {annee:String(d.annee||''), zones, feries:nettoie(d.feries,true)};
+}
+/** V11.16.0 — Applique la zone z d'un fichier lu : périodes du fichier + fériés du
+ *  fichier (sinon on garde les fériés actuels). Les congés ajoutés à la main restent. */
+function _vacAppliquerFichier(lu, z){
+  const L=lu.zones[z]; if(!L) return false;
+  const actuel=S.edt.vacances||[];
+  const dejaLa=new Set(L.map(v=>v.debut+'|'+v.fin));   // pas de doublon en réimportant ses propres dates
+  const perso=actuel.filter(v=>v && String(v.id||'').charAt(0)!=='f' && !_VAC_ID_OFFICIEL.test(String(v.id||'')) && !dejaLa.has(v.debut+'|'+v.fin));
+  const feries=lu.feries.length ? lu.feries : actuel.filter(v=>String(v.id||'').charAt(0)==='f');
+  S.edt.vacances=L.map(v=>Object.assign({},v)).concat(perso, feries);
+  if(/^[ABC]$/.test(z)) S.edt.zone=z;
+  S.edt.vacancesSource='fichier '+(lu.annee||'');
+  saveS(); return true;
+}
+function _vacImporter(){
+  const inp=document.createElement('input'); inp.type='file'; inp.accept='.json,application/json';
+  inp.onchange=()=>{
+    const f=inp.files && inp.files[0]; if(!f) return;
+    const r=new FileReader();
+    r.onload=()=>{
+      let lu; try{ lu=_vacLireFichier(String(r.result||'')); }catch(e){ showModal('Import des vacances', e.message, null, true); return; }
+      const zs=Object.keys(lu.zones);
+      const fin=(z)=>{ _vacAppliquerFichier(lu, z); renderEdtVacances(); try{ renderParamsOnboarding(); }catch(e){}
+        if(typeof showDropToast==='function') showDropToast('🏖 Vacances importées'+(/^[ABC]$/.test(z)?' (zone '+z+')':'')); };
+      if(zs.length===1){ fin(zs[0]); return; }
+      // Plusieurs zones : l'utilisateur choisit la sienne
+      showModal('Import des vacances', 'Ce fichier contient '+zs.length+' zones'+(lu.annee?' pour '+lu.annee:'')+'. Choisissez celle de votre établissement.', null, false);
+      const mok=document.getElementById('mok'); if(mok) mok.style.display='none';
+      const ex=document.getElementById('modal-extra'); ex.innerHTML='';
+      zs.forEach(z=>{ const b=document.createElement('button'); b.type='button'; b.className=(z===_vacZone()?'bp':'bs');
+        b.style.cssText='display:block;width:100%;text-align:left;margin-top:6px;padding:8px 12px';
+        b.textContent='Zone '+z+(VACANCES_ZONES_ACAD[z]?' — '+VACANCES_ZONES_ACAD[z]:'');
+        b.onclick=()=>{ closeModal(); fin(z); }; ex.appendChild(b); });
+    };
+    r.readAsText(f);
+  };
+  inp.click();
+}
+/** V11.16.0 — Barre « zone, import, export » au-dessus de la liste des vacances. */
+function _vacRendreZone(){
+  const host=document.getElementById('edt-vac-zone'); if(!host) return;
+  host.innerHTML='';
+  const z=_vacZone();
+  const titre=document.getElementById('edt-vac-titre');
+  if(titre) titre.textContent='🏖 Vacances scolaires & jours fériés — '+(z ? 'Zone '+z : 'zone à choisir');
+  const lig=document.createElement('div'); lig.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px';
+  const lb=document.createElement('span'); lb.style.cssText='font-size:12px;font-weight:700;color:var(--tx)'; lb.textContent='Zone :'; lig.appendChild(lb);
+  ['A','B','C'].forEach(k=>{ const b=document.createElement('button'); b.type='button'; b.textContent='Zone '+k; b.title=VACANCES_ZONES_ACAD[k];
+    b.dataset.zone=k; b.className=(k===z?'bp':'bs'); b.style.cssText='font-size:12px;padding:4px 12px';
+    b.onclick=()=>{
+      const go=()=>{ _vacAppliquerZone(k); renderEdtVacances(); try{ renderParamsOnboarding(); }catch(e){}
+        if(typeof showDropToast==='function') showDropToast('🏖 Dates officielles '+VACANCES_ANNEE+' de la zone '+k); };
+      if(z && z!==k){ showModal('Changer de zone', 'Les dates de vacances officielles seront remplacées par celles de la zone '+k+'. Les jours fériés et les congés ajoutés à la main sont conservés.', go, false); }
+      else go();
+    };
+    lig.appendChild(b); });
+  const sep=document.createElement('span'); sep.style.cssText='flex:1'; lig.appendChild(sep);
+  const bi=document.createElement('button'); bi.type='button'; bi.className='bs'; bi.style.cssText='font-size:12px;padding:4px 10px'; bi.textContent='📥 Importer un fichier'; bi.onclick=_vacImporter; lig.appendChild(bi);
+  const be=document.createElement('button'); be.type='button'; be.className='bs'; be.style.cssText='font-size:12px;padding:4px 10px'; be.textContent='📤 Exporter mes dates'; be.onclick=()=>_vacExporter(false); lig.appendChild(be);
+  const b3=document.createElement('button'); b3.type='button'; b3.className='bs'; b3.style.cssText='font-size:12px;padding:4px 10px'; b3.textContent='📤 Exporter les 3 zones'; b3.title='Fichier avec les dates officielles '+VACANCES_ANNEE+' des zones A, B et C, à partager'; b3.onclick=()=>_vacExporter(true); lig.appendChild(b3);
+  host.appendChild(lig);
+  const info=document.createElement('div'); info.style.cssText='font-size:11px;color:var(--tx3);line-height:1.45';
+  info.textContent=z ? ('Académies de la zone '+z+' : '+VACANCES_ZONES_ACAD[z]+'.') : 'Choisissez la zone de votre établissement : les dates officielles '+VACANCES_ANNEE+' de cette zone remplacent les dates actuelles.';
+  host.appendChild(info);
+}
 /** V11.12.0 — Vrai si la date tombe dans la période v (vacances ou férié).
  *  Convention des dates officielles (voir ci-dessus) : debut = samedi de « fin des
  *  cours », fin = lundi de reprise. Ces deux jours sont des JOURS DE CLASSE (cours le
@@ -20325,7 +20461,11 @@ function _paramsOnboardingState(){
      tab:'classe', anchor:'psec-base'},
     {key:'edt', label:'Emploi du temps', ok:edtOk,
      detail:edtOk?'✓ importé':'ICS ou grille hebdo',
-     tab:'temps', anchor:'psec-edt'}
+     tab:'temps', anchor:'psec-edt'},
+    // V11.16.0 — zone de vacances : choisie (ou calendrier importé d'un fichier)
+    {key:'vac', label:'Vacances', ok:!!(_vacZone() || (S.edt && S.edt.vacancesSource)),
+     detail:_vacZone() ? 'Zone '+_vacZone() : ((S.edt && S.edt.vacancesSource) ? 'importées' : 'zone à choisir'),
+     tab:'temps', anchor:'psec-edt', edt:'vacances'}
   ];
   return discStep?[discStep].concat(base):base; // V035-V11.2.8
 }
@@ -21205,7 +21345,7 @@ function renderParamsOnboarding(){
       btn.className=s.ok?'bs':'bp';
       btn.style.cssText='font-size:11px;padding:4px 12px;margin-top:2px';
       btn.textContent=s.ok?'Vérifier':'Régler →';
-      btn.onclick=()=>_paramsGoto(s.tab, s.anchor);
+      btn.onclick=()=>{ if(s.edt) _paramsGotoEdt(s.edt); else _paramsGoto(s.tab, s.anchor); };   // V11.16.0 — sous-onglet EDT direct
       cell.appendChild(btn);
 
       // Ligne de liaison vers la suivante (sauf dernière)
@@ -29354,6 +29494,7 @@ function _grilleToggleSlotsOffPanel(){
 
 /* ---- VACANCES ---- */
 function renderEdtVacances(){
+  try{ _vacRendreZone(); }catch(e){ console.warn('[vacances zone]', e); }   // V11.16.0
   const list=document.getElementById('edt-vac-list'); list.innerHTML='';
   const vacs=[...(S.edt.vacances||[])].sort((a,b)=>a.debut.localeCompare(b.debut));
   vacs.forEach((v,i)=>{
