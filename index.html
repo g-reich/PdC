@@ -4974,7 +4974,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.12.0';
+const APP_VERSION = 'v11.13.0';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -29623,7 +29623,11 @@ function extractClassCode(summary){
   let m=String(summary).match(/([3-6])[eE](\d{1,2})(?=$|[^0-9])/);
   if(m) return m[1]+'e'+m[2];
   const c=_clsIcsCandidate(summary);
-  return c?parseClasse(c):null;
+  const via=c?parseClasse(c):null;
+  if(via) return via;
+  // V11.13.0 — « [5CP1] - <5CP1> » : classe reconnue sous le suffixe de groupe
+  const gc=_grpColleDansIntitule(summary, false);
+  return gc?gc.clsCode:null;
 }
 
 /* V035-V11.3.1 — Doutes de classes dans un lot d'événements ICS : fragments
@@ -29659,6 +29663,33 @@ function normalizeCode(s){
 
 // Extract a candidate class+group from a raw summary code
 // Returns { clsCode:'4e2', grpSuffix:'p2'|'g2'|null, rawCode }
+/** V11.13.0 — Demi-groupe dont le suffixe est COLLÉ au nom de la classe, comme
+ *  Pronote l'écrit : « [5CP1] - <5CP1> », « 6A-G2 », « 4BGR1 ». Le motif rigide
+ *  (4E2-P2) et _clsIcsCandidate exigent un séparateur après la classe : « 5C »
+ *  suivi de « P1 » n'était donc reconnu nulle part (ni classe ni groupe).
+ *  On découpe l'intitulé en mots, on retire un suffixe de groupe (P1, G2, GR1,
+ *  GRP1, GROUPE1) et on fait reconnaître le reste par parseClasse (noms
+ *  d'affichage, alias mémorisés à l'import, formats 5e3 / 503).
+ *  avecSuggestion : repli sur _clsSuggest (lettre → rang : 5C → 5e3) pour
+ *  PROPOSER une classe dans Rattachements EDT, jamais pour rattacher seul.
+ *  → {clsCode, grpSuffix, debut, fin} ou null. */
+function _grpColleDansIntitule(raw, avecSuggestion){
+  const txt=String(raw||'');
+  const re=/[0-9A-Za-zÀ-ÿ°º]+(?:[-_.][0-9A-Za-zÀ-ÿ°º]+)*/g;
+  let t;
+  while((t=re.exec(txt))){
+    const mot=t[0];
+    const g=mot.match(/^(.+?)[-_.]?(gr(?:oupe|p)?|[pg])[-_.]?(\d)$/i);
+    if(!g || !/^[1-6t]/i.test(g[1])) continue;
+    let cls=parseClasse(g[1]);
+    if(!cls && avecSuggestion && typeof _clsSuggest==='function') cls=_clsSuggest(g[1])||null;
+    if(cls && typeof S!=='undefined' && S && S.cl && S.cl[cls]){
+      const lettre=g[2].charAt(0).toLowerCase()==='p' ? 'p' : 'g';
+      return {clsCode:cls, grpSuffix:lettre+g[3], debut:t.index, fin:t.index+mot.length};
+    }
+  }
+  return null;
+}
 function parseGroupCode(raw){
   // raw = "4E2-P2", "4e2 g2", "4E2-Gregor MENDEL", "5E1", etc.
   // V035-V11.3.1 — indice MULTI-chiffres (4E12-P2), offset calculé (plus de +3
@@ -29669,14 +29700,20 @@ function parseGroupCode(raw){
   if(clsMatch){ clsCode=(clsMatch[1]+'e'+clsMatch[2]).toLowerCase(); restStart=clsMatch.index+clsMatch[0].length; }
   else {
     const c=_clsIcsCandidate(raw); const via=c?parseClasse(c):null;
-    if(!via) return null;
+    if(!via){
+      // V11.13.0 — « 5CP1 » : groupe collé au nom de classe (Pronote)
+      const gc=_grpColleDansIntitule(raw, true);
+      return gc ? {clsCode:gc.clsCode, grpSuffix:gc.grpSuffix, rawCode:raw} : null;
+    }
     clsCode=via; restStart=raw.indexOf(c)+c.length;
   }
   // Find group suffix after class code: P1,P2,G1,G2 or similar
+  // V11.13.0 — accepte aussi « GR.1 », « GRP 1 », « Groupe 1 » (« GR1 » passait,
+  // « GR.1 » non : le point n'était pas un séparateur admis).
   const rest=raw.slice(restStart);
-  const grpMatch=rest.match(/[pg][\s-]?(\d)/i);
+  const grpMatch=rest.match(/(?:gr(?:oupe|p)?|[pg])[\s\-_.]?\s*(\d)/i);
   if(grpMatch){
-    return {clsCode, grpSuffix:(grpMatch[0][0].toLowerCase()+grpMatch[1]).replace(/[\s-]/g,''), rawCode:raw};
+    return {clsCode, grpSuffix:(grpMatch[0][0].toLowerCase()==='p'?'p':'g')+grpMatch[1], rawCode:raw};   // V11.13.0
   }
   return {clsCode, grpSuffix:null, rawCode:raw};
 }
@@ -29860,11 +29897,21 @@ function renderGroupeRow(container, nc, rawCode, mapping){
   // Class selector
   const clsSel=document.createElement('select'); clsSel.className='groupe-cls-sel';
   const optNone=document.createElement('option'); optNone.value=''; optNone.textContent='— Classe —'; clsSel.appendChild(optNone);
-  LEVELS.forEach(lv=>{ for(let i=1;i<=N_SUB;i++){
-    const k=`${lv}${i}`, o=document.createElement('option'); o.value=k; o.textContent=clsNom(k);
-    if((mapping.parentCls||mapping.suggestedCls)===k) o.selected=true;
-    clsSel.appendChild(o);
-  }});
+  // V11.13.0 — classes réellement présentes (niveaux actifs, au-delà de 6 par
+  // niveau, lycée) au lieu de LEVELS × N_SUB (6) en dur. La classe déjà choisie
+  // reste listée même si son niveau a été désactivé.
+  LEVELS.forEach(lv=>{
+    const n=Math.max(N_SUB, (S.nSubPerLevel&&S.nSubPerLevel[lv])||0);
+    for(let i=1;i<=n+20;i++){
+      const k=`${lv}${i}`;
+      const choisie=(mapping.parentCls||mapping.suggestedCls)===k;
+      if(!(S.cl&&S.cl[k])) continue;
+      if(!(S.en&&S.en[lv]) && !choisie) continue;
+      const o=document.createElement('option'); o.value=k; o.textContent=clsNom(k);
+      if(choisie) o.selected=true;
+      clsSel.appendChild(o);
+    }
+  });
   if(mapping.type==='none') clsSel.style.display='none';
   head.appendChild(clsSel);
 
