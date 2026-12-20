@@ -3927,6 +3927,8 @@ body:has(#sdc-bg) #font-ctrl{display:none}
         <button id="sim-toggle-btn" class="sim-toggle" onclick="_simTogglePopover(event)" title="Simuler une autre date du jour" style="margin-left:6px">🧪</button>
         <!-- V020-v181 — Bouton "Fiche du jour" (popup matin) -->
         <button class="edt-all-btn" onclick="openFicheDuJourManual()" title="Fiche du jour" style="margin-left:2px">📅</button>
+        <!-- V11.17.0 — Ajouter un cours ou une intervention, sans sélectionner de cours -->
+        <button class="edt-all-btn" id="edt-add-btn" onclick="edtActAdd()" title="Ajouter un cours ou une intervention ce jour-là" style="margin-left:2px;font-weight:800">＋</button>
       </div>
       <div class="home-edt-cols">
         <div class="home-edt-col">
@@ -4975,7 +4977,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.16.0';
+const APP_VERSION = 'v11.17.0';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -8695,6 +8697,7 @@ function renderHomeMobile(){
     + '<button class="hm-cal-btn" title="Aller à une date">🗓'
       + '<input type="date" onchange="edtNavToDate(this.value);this.blur()">'
     + '</button>'
+    + '<button class="hm-nav-btn" onclick="edtActAdd()" title="Ajouter un cours ou une intervention" style="font-weight:800">＋</button>'   // V11.17.0
     + (isToday ? '' :
       '<button class="hm-today-btn" onclick="edtNavToday()" title="Revenir à aujourd\'hui">↩</button>'
     )
@@ -29755,6 +29758,9 @@ function parseIcalDate(s){
 // la version tolérante (\d[eE]\d) sans \b.
 function extractClassCode(summary){
   if(!summary) return null;
+  // V11.17.0 — intervention libre ajoutée depuis l'accueil (« Conseil de classe 3e2 ») :
+  // pas un cours de la classe citée.
+  try{ const _m=S.edtMapping && S.edtMapping[normalizeCode(summary)]; if(_m && _m.libre) return null; }catch(e){}
   // V035-V11.3.1 — mêmes trois étages que parseClasse (base élèves), pour les
   // 8 sites EDT qui identifient la classe d'un événement :
   // 1) rigide historique, indice MULTI-chiffres + frontière (corrige la fusion
@@ -30689,48 +30695,137 @@ function edtActRattacher(){
   };
 }
 
+/* V11.17.0 — Ajouter un cours ou une intervention (accueil, bandeau de la date).
+   Avant : classe obligatoire (6 classes par niveau au plus), matière principale
+   implicite. Maintenant « Pour » = une classe, un groupe (demi-groupe ou groupe
+   inter-classes) ou une autre intervention (intitulé libre : réunion, conseil,
+   AP…), et une matière au choix. Le cours reste un override 'add' de l'EDT ;
+   le lien classe / groupe / matière passe par S.edtMapping, comme pour un cours
+   importé (mêmes formats que l'écran Rattachements EDT). */
+function _edtAddClasses(){
+  const out=[];
+  LEVELS.forEach(lv=>{ if(!(S.en&&S.en[lv])) return;
+    Object.keys(S.cl||{}).filter(k=>niveauDe(k)===lv).sort((a,b)=>(parseInt(a.slice(lv.length),10)||0)-(parseInt(b.slice(lv.length),10)||0)).forEach(k=>out.push(k)); });
+  return out;
+}
+function _edtAddGroupes(){
+  return Object.entries(S.groupes||{}).filter(([,g])=>g && (g.label||g.parentCls))
+    .map(([gid,g])=>({gid, g, lib:(g.label||gid)+(g.parentCls ? ' · '+clsNom(g.parentCls) : ' · inter-classes')}))
+    .sort((a,b)=>a.lib.localeCompare(b.lib,'fr'));
+}
+/** Intitulé (summary) du cours ajouté + rattachement S.edtMapping si besoin. */
+function _edtAddResumeEtLien(pour, cible, matiere, intitule){
+  const princ=getMatierePrincipale();
+  const autreMat=(matiere && matiere!==princ);
+  const lier=(summary, m)=>{ const nc=normalizeCode(summary); if(!nc) return; S.edtMapping=S.edtMapping||{}; S.edtMapping[nc]=Object.assign({rawCode:summary}, m); };
+  if(pour==='classe'){
+    const code=String(cible).toUpperCase();
+    if(!autreMat) return 'COURS - '+code;
+    const summary=matiereLabel(matiere).toUpperCase()+' - '+code;
+    lier(summary, {type:'classe', id:cible, matiere});
+    return summary;
+  }
+  if(pour==='groupe'){
+    const g=S.groupes[cible]; if(!g) return 'GROUPE';
+    const type=g.parentCls ? 'groupe' : 'groupe-inter';
+    // Un code EDT déjà rattaché à ce groupe (et à cette matière) : on le réutilise
+    const mat=matiere||princ;
+    const exist=Object.entries(S.edtMapping||{}).find(([,m])=>m && m.groupeId===cible && (m.matiere||princ)===mat && m.rawCode);
+    if(exist) return exist[1].rawCode;
+    const summary='GROUPE '+(g.label||cible)+(autreMat ? ' - '+matiereLabel(matiere).toUpperCase() : '');
+    const m={type, id:cible, groupeId:cible, label:g.label||cible};
+    if(g.parentCls) m.parentCls=g.parentCls;
+    if(autreMat) m.matiere=matiere;
+    lier(summary, m);
+    return summary;
+  }
+  const summary=String(intitule||'').trim()||'Intervention';
+  lier(summary, {type:'none', libre:true});   // libre : jamais rattaché à une classe, même si l'intitulé en cite une
+  return summary;
+}
 function edtActAdd(){
-  const classes=[];
-  LEVELS.forEach(lv=>{ if(S.en[lv]) for(let i=1;i<=N_SUB;i++) classes.push(`${lv}${i}`); });
+  const classes=_edtAddClasses();
+  const groupes=_edtAddGroupes();
   const amEl=document.getElementById('edt-list-am');
-  const targetStr=(amEl&&amEl._targetStr)?amEl._targetStr:new Date().toISOString().slice(0,10);
-  document.getElementById('mt').textContent='Ajouter un cours';
+  const auj=(typeof _todayStr==='function') ? _todayStr() : new Date().toISOString().slice(0,10);
+  const targetStr=(amEl&&amEl._targetStr)?amEl._targetStr:auj;
+  const bell=(typeof getBellSchedule==='function') ? (getBellSchedule()||[]) : [];
+  let slotsLbl=[]; try{ const sp=_splitBellsAmPm(); slotsLbl=[...sp.matin, ...sp.aprem]; }catch(e){}
+  const esc=(typeof escapeHtml==='function') ? escapeHtml : (x=>String(x));
+  const IN='padding:4px 7px;border:1px solid var(--brd);border-radius:var(--r1);font-size:12px;background:var(--bg);color:var(--tx);outline:none';
+  document.getElementById('mt').textContent='Ajouter un cours ou une intervention';
   document.getElementById('mb').textContent='';
   document.getElementById('mok').style.display='';
   const extra=document.getElementById('modal-extra'); extra.innerHTML='';
   const wrap=document.createElement('div'); wrap.style.cssText='display:flex;flex-direction:column;gap:8px;font-size:12px';
+  const mats=[getMatierePrincipale()].concat(getMatieresListe().map(m=>m.id).filter(id=>id!==getMatierePrincipale()));
   wrap.innerHTML=`
     <div style="display:flex;align-items:center;gap:8px">
-      <label style="color:var(--tx2);min-width:60px">Date</label>
-      <input type="date" id="add-date" value="${targetStr}" style="padding:4px 7px;border:1px solid var(--brd);border-radius:var(--r1);font-size:12px;background:var(--bg);color:var(--tx);outline:none">
+      <label style="color:var(--tx2);min-width:70px">Date</label>
+      <input type="date" id="add-date" value="${targetStr}" style="${IN}">
     </div>
     <div style="display:flex;align-items:center;gap:8px">
-      <label style="color:var(--tx2);min-width:60px">Début</label>
-      <input type="time" id="add-deb" value="08:00" style="padding:4px 7px;border:1px solid var(--brd);border-radius:var(--r1);font-size:12px;background:var(--bg);color:var(--tx);outline:none">
+      <label style="color:var(--tx2);min-width:70px">Créneau</label>
+      <select id="add-slot" style="${IN};flex:1"><option value="">Horaires libres</option>${slotsLbl.map((e,i)=>`<option value="${i}">${esc(e.key)} · ${e.deb}–${e.fin}</option>`).join('')}</select>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <label style="color:var(--tx2);min-width:70px">Début</label>
+      <input type="time" id="add-deb" value="${(bell[0]&&bell[0][0])||'08:00'}" style="${IN}">
       <label style="color:var(--tx2)">Fin</label>
-      <input type="time" id="add-fin" value="09:00" style="padding:4px 7px;border:1px solid var(--brd);border-radius:var(--r1);font-size:12px;background:var(--bg);color:var(--tx);outline:none">
+      <input type="time" id="add-fin" value="${(bell[0]&&bell[0][1])||'09:00'}" style="${IN}">
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <label style="color:var(--tx2);min-width:70px">Pour</label>
+      <label><input type="radio" name="add-pour" value="classe" checked> Une classe</label>
+      <label${groupes.length?'':' title="Aucun groupe défini (Rattachements EDT ou Groupes)" style="opacity:.5"'}><input type="radio" name="add-pour" value="groupe"${groupes.length?'':' disabled'}> Un groupe</label>
+      <label><input type="radio" name="add-pour" value="autre"> Autre (réunion, conseil, AP…)</label>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px" id="add-row-cls">
+      <label style="color:var(--tx2);min-width:70px">Classe</label>
+      <select id="add-cls" style="${IN};flex:1">${classes.map(c=>`<option value="${c}">${esc(clsNom(c))}</option>`).join('')}</select>
+    </div>
+    <div style="display:none;align-items:center;gap:8px" id="add-row-grp">
+      <label style="color:var(--tx2);min-width:70px">Groupe</label>
+      <select id="add-grp" style="${IN};flex:1">${groupes.map(x=>`<option value="${esc(x.gid)}">${esc(x.lib)}</option>`).join('')}</select>
+    </div>
+    <div style="display:none;align-items:center;gap:8px" id="add-row-lib">
+      <label style="color:var(--tx2);min-width:70px">Intitulé</label>
+      <input type="text" id="add-lib" maxlength="60" placeholder="ex. Conseil de classe 3e2, Réunion parents, AP" style="${IN};flex:1">
+    </div>
+    <div style="display:flex;align-items:center;gap:8px" id="add-row-mat">
+      <label style="color:var(--tx2);min-width:70px">Matière</label>
+      <select id="add-mat" style="${IN};flex:1">${mats.map(id=>`<option value="${esc(id)}">${esc(matiereLabel(id))}</option>`).join('')}</select>
     </div>
     <div style="display:flex;align-items:center;gap:8px">
-      <label style="color:var(--tx2);min-width:60px">Classe</label>
-      <select id="add-cls" style="padding:4px 7px;border:1px solid var(--brd);border-radius:var(--r1);font-size:12px;background:var(--bg);color:var(--tx);flex:1">
-        ${classes.map(c=>`<option value="${c}">${clsNom(c)}</option>`).join('')}
-      </select>
-    </div>
-    <div style="display:flex;align-items:center;gap:8px">
-      <label style="color:var(--tx2);min-width:60px">Salle</label>
-      <input type="text" id="add-salle" placeholder="ex: 100" style="padding:4px 7px;border:1px solid var(--brd);border-radius:var(--r1);font-size:12px;background:var(--bg);color:var(--tx);width:80px;outline:none">
+      <label style="color:var(--tx2);min-width:70px">Salle</label>
+      <input type="text" id="add-salle" placeholder="ex: 100" style="${IN};width:80px">
     </div>
   `;
   extra.appendChild(wrap);
+  const $=id=>document.getElementById(id);
+  const majPour=()=>{ const v=(wrap.querySelector('input[name="add-pour"]:checked')||{}).value||'classe';
+    $('add-row-cls').style.display=v==='classe'?'flex':'none';
+    $('add-row-grp').style.display=v==='groupe'?'flex':'none';
+    $('add-row-lib').style.display=v==='autre'?'flex':'none';
+    $('add-row-mat').style.display=(v==='autre' || mats.length<2)?'none':'flex'; };
+  wrap.querySelectorAll('input[name="add-pour"]').forEach(r=>{ r.onchange=majPour; });
+  $('add-slot').onchange=()=>{ const e=slotsLbl[+$('add-slot').value]; if(e){ $('add-deb').value=e.deb; $('add-fin').value=e.fin; } };
+  majPour();
   document.getElementById('mbg').classList.add('open');
   mcb=()=>{
-    const date=document.getElementById('add-date').value;
-    const deb=document.getElementById('add-deb').value;
-    const fin=document.getElementById('add-fin').value;
-    const cls=document.getElementById('add-cls').value;
-    const salle=document.getElementById('add-salle').value;
+    const date=$('add-date').value, deb=$('add-deb').value, fin=$('add-fin').value;
+    const pour=(wrap.querySelector('input[name="add-pour"]:checked')||{}).value||'classe';
+    const cible=pour==='classe' ? $('add-cls').value : (pour==='groupe' ? $('add-grp').value : null);
+    const err=!date ? 'Choisissez une date.' : (!deb||!fin||fin<=deb) ? 'L’heure de fin doit être après l’heure de début.'
+      : (pour!=='autre' && !cible) ? 'Choisissez une classe ou un groupe.' : (pour==='autre' && !$('add-lib').value.trim()) ? 'Donnez un intitulé.' : '';
+    // Le bouton OK ferme toujours la fenêtre : on signale l'erreur dans une nouvelle fenêtre, rien n'est ajouté.
+    if(err){ showModalLater('Cours non ajouté', err, null, true); return; }
+    const matiere=(pour==='autre' || mats.length<2) ? null : $('add-mat').value;
+    const summary=_edtAddResumeEtLien(pour, cible, matiere, $('add-lib').value);
+    const salle=$('add-salle').value;
+    if(!S.edt.overrides) S.edt.overrides=[];
     S.edt.overrides.push({id:'o'+Date.now(),date,action:'add',
-      event:{debut:deb,fin:fin,summary:'COURS - '+cls.toUpperCase(),salle}});
+      event:{debut:deb,fin:fin,summary,salle}});
     saveS(); edtNavToDate(date);
   };
 }
