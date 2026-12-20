@@ -4974,7 +4974,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.13.0';
+const APP_VERSION = 'v11.14.0';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -78417,8 +78417,48 @@ function computeVgDateBounds(semester, customFrom, customTo){
     t3:    [`${y2}-04-01`, `${y2}-07-04`],
     custom:[customFrom||null, customTo||null],
   };
+  // V11.14.0 — dates réglées par l'utilisateur (Paramètres › Temps ›
+  // Découpage de l'année), propres à l'établissement (elles vivent dans S) et à
+  // l'année scolaire : enregistrées avec l'année de rentrée, elles sont ignorées
+  // l'année suivante (retour aux dates par défaut, pas de dates périmées).
+  const perso = _periodesDatesPerso(y);
+  if(perso) ['s1','s2','t1','t2','t3'].forEach(k=>{ if(perso[k] && perso[k][0] && perso[k][1]) bounds[k]=[perso[k][0], perso[k][1]]; });
   const [from,to] = bounds[semester]||[null,null];
   return {dateFrom:from, dateTo:to};
+}
+/** V11.14.0 — Année de rentrée de l'année scolaire en cours (même règle que
+ *  computeVgDateBounds : début de la 1re période de l'EDT, sinon l'année civile). */
+function _anneeRentree(){
+  const periodes = S && S.edt && S.edt.periodes;
+  return periodes && periodes.length ? new Date(periodes[0].debut).getFullYear() : new Date().getFullYear();
+}
+/** V11.14.0 — Dates personnalisées des trimestres/semestres pour l'année y, ou null.
+ *  Stockage : S.reglages.periodesDates = {annee:2026, t1:['2026-09-01','2026-11-28'], …}. */
+function _periodesDatesPerso(y){
+  const pd = S && S.reglages && S.reglages.periodesDates;
+  if(!pd || pd.annee!==y) return null;
+  return pd;
+}
+/** V11.14.0 — Change la date de début (i=0) ou de fin (i=1) de la période k.
+ *  Renvoie un message d'erreur ou ''. */
+function _periodeDefinirDate(k, i, val){
+  if(!/^\d{4}-\d\d-\d\d$/.test(val||'')) return 'Date invalide.';
+  if(!S.reglages) S.reglages={};
+  const y=_anneeRentree();
+  let pd=S.reglages.periodesDates;
+  if(!pd || pd.annee!==y){ pd={annee:y}; S.reglages.periodesDates=pd; }
+  const b=computeVgDateBounds(k);
+  const cur=[b.dateFrom, b.dateTo]; cur[i]=val;
+  if(cur[1]<cur[0]) return 'La fin doit être après le début.';
+  pd[k]=cur; saveS();
+  return '';
+}
+/** V11.14.0 — Chevauchements entre périodes consécutives du découpage choisi. */
+function _periodesChevauchements(){
+  const L=_periodesAnnee().map(p=>Object.assign({}, p, computeVgDateBounds(p.v)));
+  const out=[];
+  for(let i=1;i<L.length;i++) if(L[i].dateFrom<=L[i-1].dateTo) out.push(L[i-1].l+' et '+L[i].l);
+  return out;
 }
 /* V11.6.7 — Découpage de l'année (Paramètres › Temps) : trimestres (par défaut) ou semestres.
    Les listes de périodes de l'appli ne proposent que celles du découpage choisi. */
@@ -78445,10 +78485,35 @@ function _renderParamsDecoupage(pane){
   const d=document.createElement('div'); d.style.cssText='font-size:11.5px;color:var(--tx3);margin-bottom:10px;line-height:1.45';
   d.textContent='Périodes proposées dans le suivi des cahiers, le Suivi, les bilans et la recherche.'; w.appendChild(d);
   const row=document.createElement('div'); row.style.cssText='display:flex;gap:8px;flex-wrap:wrap'; w.appendChild(row);
-  const dates=document.createElement('div'); dates.style.cssText='font-size:12px;color:var(--tx2);margin-top:8px'; w.appendChild(dates);
-  const jj=(s)=>{ const p=String(s||'').split('-'); return p.length===3 ? p[2]+'/'+p[1] : ''; };
-  const maj=()=>{ dates.textContent=_periodesAnnee().map(p=>{ const b=computeVgDateBounds(p.v); return p.l+' : '+jj(b.dateFrom)+' → '+jj(b.dateTo); }).join('   ·   ');
-    [...row.children].forEach(b=>{ const on=(b.dataset.v===_anneeDecoupage()); b.style.background=on ? '#111418' : '#fff'; b.style.color=on ? '#fff' : '#111418'; }); };
+  // V11.14.0 — dates de chaque période modifiables (avant : affichées, fixées en dur).
+  const dates=document.createElement('div'); dates.style.cssText='display:flex;flex-direction:column;gap:6px;margin-top:10px'; w.appendChild(dates);
+  const msg=document.createElement('div'); msg.style.cssText='font-size:11.5px;color:#B45309;margin-top:6px;display:none'; w.appendChild(msg);
+  const note=document.createElement('div'); note.style.cssText='font-size:11px;color:var(--tx3);margin-top:6px;line-height:1.45'; w.appendChild(note);
+  const avert=(t)=>{ msg.textContent=t||''; msg.style.display=t?'block':'none'; };
+  const styleDate='padding:3px 6px;border:1px solid var(--brd);border-radius:var(--r1);font-size:12px;background:var(--bg);color:var(--tx);outline:none';
+  const maj=()=>{
+    dates.innerHTML='';
+    _periodesAnnee().forEach(p=>{
+      const b=computeVgDateBounds(p.v);
+      const l=document.createElement('div'); l.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--tx2)';
+      const lb=document.createElement('span'); lb.style.cssText='width:90px;font-weight:700;color:var(--tx)'; lb.textContent=p.l; l.appendChild(lb);
+      [0,1].forEach(i=>{
+        if(i===1){ const a=document.createElement('span'); a.textContent='→'; a.style.color='var(--tx3)'; l.appendChild(a); }
+        const inp=document.createElement('input'); inp.type='date'; inp.value=(i===0?b.dateFrom:b.dateTo)||''; inp.style.cssText=styleDate;
+        inp.dataset.per=p.v; inp.dataset.borne=i?'fin':'debut';
+        inp.onchange=()=>{ const err=_periodeDefinirDate(p.v, i, inp.value); if(err){ avert(err); inp.value=(i===0?b.dateFrom:b.dateTo)||''; return; } maj(); try{ if(typeof _cahTuileMaj==='function') _cahTuileMaj(); }catch(e){} };
+        l.appendChild(inp);
+      });
+      dates.appendChild(l);
+    });
+    const ch=_periodesChevauchements();
+    avert(ch.length ? '⚠ Périodes qui se chevauchent : '+ch.join(', ')+'.' : '');
+    const perso=_periodesDatesPerso(_anneeRentree());
+    note.textContent='Dates propres à cet établissement et à l’année '+_anneeRentree()+'-'+(_anneeRentree()+1)+'. '+(perso ? 'Dates personnalisées.' : 'Dates par défaut.');
+    if(perso){ const r=document.createElement('button'); r.type='button'; r.className='bs'; r.textContent='↺ Dates par défaut'; r.style.cssText='font-size:11.5px;padding:3px 10px;margin-left:8px';
+      r.onclick=()=>{ delete S.reglages.periodesDates; saveS(); maj(); try{ if(typeof _cahTuileMaj==='function') _cahTuileMaj(); }catch(e){} }; note.appendChild(r); }
+    [...row.children].forEach(b=>{ const on=(b.dataset.v===_anneeDecoupage()); b.style.background=on ? '#111418' : '#fff'; b.style.color=on ? '#fff' : '#111418'; });
+  };
   [['trimestres','Trimestres (3)'],['semestres','Semestres (2)']].forEach(([v,l])=>{
     const b=document.createElement('button'); b.type='button'; b.dataset.v=v; b.id='decoupage-'+v; b.textContent=l;
     b.style.cssText='padding:5px 14px;border-radius:7px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;border:1.5px solid #111418';
