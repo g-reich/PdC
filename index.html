@@ -4974,7 +4974,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.10.0';
+const APP_VERSION = 'v11.10.1';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -36977,18 +36977,42 @@ function _sdcFond(){
 }
 
 /** Tant que la bascule n'est pas faite, l'écran l'explique et la propose. */
-function _sdcRendreBascule(pan){
+/** V11.10.1 — Date de bascule proposée : le PREMIER cours (toutes classes, non annulé)
+ *  qui n'a pas de séance enregistrée. Base neuve → premier cours de l'année (rentrée) ;
+ *  année entamée → premier cours non saisi. Jamais après aujourd'hui (au-delà, basculer
+ *  aujourd'hui revient au même). Sans EDT : aujourd'hui. */
+function _sdcDateBasculeProposee(){
+  const {today}=_sdcMaintenant(); let min=null;
+  _sdcClasses().forEach(cls=>{
+    let L=[]; try{ L=_sdcCoursDeClasse(cls); }catch(e){ L=[]; }
+    L.forEach(c=>{ if(c.annule || c.saved) return; if(!min || c.dateStr<min) min=c.dateStr; });
+  });
+  return (min && min<today) ? min : today;
+}
+function _sdcRendreBascule(pan, dateChoisie){
   const head=_sdcEl('div','sdc-head'); pan.appendChild(head);
   head.appendChild(_sdcEl('div','sdc-titre','🗓️ Saisir mes cours'));
   const bF=_sdcEl('button','bs sdc-fermer','Fermer'); bF.onclick=closeSaisieCours; head.appendChild(bF);
   const corps=_sdcEl('div','sdc-bascule'); pan.appendChild(corps);
   const {today}=_sdcMaintenant();
-  const plan=_sdcApercuBascule(today);
+  // V11.10.1 — la bascule ne se fait plus forcément aujourd'hui : sinon les cours passés
+  // non saisis restaient dans l'ancien planning et n'étaient plus modifiables ici.
+  const date=(dateChoisie && /^\d{4}-\d{2}-\d{2}$/.test(dateChoisie)) ? dateChoisie : _sdcDateBasculeProposee();
+  const propose=_sdcDateBasculeProposee();
+  const plan=_sdcApercuBascule(date);
   corps.appendChild(_sdcEl('div','sdc-h2','Passer au nouveau planning'));
-  [ 'À partir d’aujourd’hui, c’est cet écran qui remplit le planning d’affectation, cours par cours.',
+  const ligneDate=_sdcEl('p',null,'Date de bascule : ');
+  const inpDate=document.createElement('input'); inpDate.type='date'; inpDate.value=date; inpDate.max=today;
+  inpDate.onchange=()=>{ if(!/^\d{4}-\d{2}-\d{2}$/.test(inpDate.value)) return; pan.innerHTML=''; _sdcRendreBascule(pan, inpDate.value>today?today:inpDate.value); };
+  ligneDate.appendChild(inpDate);
+  ligneDate.appendChild(document.createTextNode(date===propose
+    ? (date===today ? ' (aujourd’hui : tous les cours passés sont déjà enregistrés, ou aucun cours trouvé)' : ' (premier cours sans séance enregistrée)')
+    : ' (date choisie à la main ; proposée : '+_sdcDateLongue(propose)+')'));
+  corps.appendChild(ligneDate);
+  [ (date===today ? 'À partir d’aujourd’hui' : 'À partir du '+_sdcDateLongue(date))+', c’est cet écran qui remplit le planning d’affectation, cours par cours. Les cours antérieurs restent dans l’ancien planning, en lecture seule ici.',
     'Chaque cours devient une suite de lignes, prises dans la bibliothèque, dans un autre cours, ou propres à ce cours. Rien n’entre dans la bibliothèque sans que vous le demandiez.',
     'Plus de débordement automatique d’un cours sur le suivant.',
-    'Ce qui est déjà placé dans le planning pour les cours à venir non enregistrés sera RETIRÉ : vous recomposerez au fil des cours. Les cours passés et les cours enregistrés ne sont pas touchés. Les vérifications de TAF et les reports de séances enregistrées sont gardés. Vos brouillons du modal Séance aussi.'
+    'Ce qui est déjà placé dans le planning pour les cours non enregistrés à partir de cette date sera RETIRÉ : vous recomposerez au fil des cours. Les cours antérieurs à cette date et les cours enregistrés ne sont pas touchés. Les vérifications de TAF et les reports de séances enregistrées sont gardés. Vos brouillons du modal Séance aussi.'
   ].forEach(t=>corps.appendChild(_sdcEl('p',null,t)));
   const cls=Object.keys(plan.rapport).sort();
   if(cls.length){
@@ -36999,10 +37023,10 @@ function _sdcRendreBascule(pan){
   } else corps.appendChild(_sdcEl('p','sdc-rap','Rien n’est placé dans les cours à venir : rien ne sera retiré.'));
   corps.appendChild(_sdcEl('p','sdc-pref-n','Une sauvegarde complète est téléchargée juste avant, et ce qui est retiré reste archivé : la bascule peut être annulée tant qu’aucun cours n’a été composé.'));
   const btns=_sdcEl('div','sdc-choix-b'); corps.appendChild(btns);
-  const bGo=_sdcEl('button','bp','Faire la bascule aujourd’hui');
+  const bGo=_sdcEl('button','bp', date===today ? 'Faire la bascule aujourd’hui' : 'Faire la bascule au '+_sdcDateLongue(date));
   bGo.onclick=()=>{
     try{ if(typeof exportData==='function') exportData(); }catch(e){ console.warn('[sdc] export avant bascule', e); }
-    _sdcBasculer(today);
+    _sdcBasculer(date);
     openSaisieCours();
   };
   const bNon=_sdcEl('button','bs','Plus tard'); bNon.onclick=closeSaisieCours;
@@ -39119,11 +39143,20 @@ function resetAll(){
     {id:'comps',   icon:'\ud83d\udcca', label:'Comp\u00e9tences & suivi',    desc:'\u00c9valuations, groupes, personnalis\u00e9es'},
     {id:'seances', icon:'\ud83d\udcdd', label:'S\u00e9ances enregistr\u00e9es', desc:'Comptes-rendus, t\u00e2ches r\u00e9alis\u00e9es, coches, brouillons, rappels, ajustements planning \u2014 \u26a0\ufe0f la vue Sc.Pr\u00e9c. sera vide apr\u00e8s r\u00e9initialisation'},
     {id:'groupes', icon:'\u2699\ufe0f', label:'Groupes & contraintes',     desc:'Groupes manuels, contraintes de placement'},
+    // V11.10.1 — Sans cette catégorie, « Tout effacer » laissait en place tout ce qui
+    // n'était listé nulle part : réglages, niveaux actifs, noms des classes, sonnerie,
+    // évaluations, journaux, notes d'agenda, participations…
+    {id:'reste',   icon:'\ud83e\uddf9', label:'Tout le reste',              desc:'R\u00e9glages, niveaux et noms des classes, sonnerie, \u00e9valuations, journaux, notes d\u2019agenda, participations\u2026 (la synchronisation reste configur\u00e9e)'},
   ];
+  // Champs de S traités par les 6 premières catégories (le reste va à « Tout le reste »).
+  const _COUVERTS=new Set(['absences','besoinsEleves','compsAffectations','contraintes','customComps','customConns','delegues','edt','edtMapping','edtProgMapping','evalComps','evalDecisions','evalEcrit','evalVerifs','groupeCompsParCls','groupes','groupesComps','liveComps','nickNames','obsCours','observations','pendingPlanningAlerts','planningAdjustments','planningAdjustmentsReviewedKeys','progression','rappelsTaches','seanceCoches','seanceCompsAffect','seanceContentDraft','seanceTaskStateCache','seances','seancesDecisions','slotEvalCompPlans','statutsCours','studentData','suiviProg','tachesLibres','tafCoches','tafFaits','tafVerifs','taskExecution','tirageFiches','tirageHistory','uidCounter','cl',
+    'syncMeta']);   // syncMeta : repères de synchro, jamais effacés (sinon le cloud « reviendrait » au prochain envoi)
   const resets={
     edt:     ()=>{ const d=defaultState(); S.edt=d.edt; S.edtMapping=d.edtMapping; S.edtProgMapping=d.edtProgMapping; S.absences=d.absences; },
     prog:    ()=>{ const d=defaultState(); S.progression=d.progression; S.tachesLibres=d.tachesLibres; S.suiviProg=d.suiviProg; },
-    eleves:  ()=>{ const d=defaultState(); LEVELS.forEach(lv=>{ for(let i=1;i<=N_SUB;i++){ S.cl[lv+i]=d.cl[lv+i]; } });
+    // V11.10.1 — toutes les classes existantes (7 à 10, lycée…), et plus seulement 1..N_SUB :
+    // defaultState() ne crée pas les classes de lycée, l'ancienne boucle y écrivait undefined.
+    eleves:  ()=>{ Object.keys(S.cl||{}).forEach(k=>{ const m=/^(.*?\D)(\d+)$/.exec(k); S.cl[k]=defaultClsData(m?m[1]:niveauDe(k), m?parseInt(m[2],10):1); });
       // Fix v139 : purger aussi les stores satellites liés aux élèves pour éviter
       // des données orphelines (sinon studentData accumule des fantômes — cause des
       // 599 anciens élèves visibles dans le wizard S30 P3 même après réinitialisation).
@@ -39150,6 +39183,13 @@ function resetAll(){
       S.taskExecution={}; // REFACTO
       curSlotKey=null; try{ localStorage.removeItem('planclasse_last_slot'); }catch(e){} },
     groupes: ()=>{ const d=defaultState(); S.groupes=d.groupes; S.contraintes=d.contraintes; },
+    reste:   ()=>{ const d=defaultState();
+      const r0=S.reglages||{};   // garder le lien de synchronisation (fournisseur, mode test Dropbox)
+      Object.keys(S).forEach(k=>{ if(!_COUVERTS.has(k)) delete S[k]; });
+      Object.keys(d).forEach(k=>{ if(!_COUVERTS.has(k)) S[k]=d[k]; });
+      if(!S.reglages) S.reglages={};
+      ['syncProvider','dropboxTestMode'].forEach(k=>{ if(r0[k]!==undefined) S.reglages[k]=r0[k]; });
+    },
   };
 
   // Utiliser showModal comme base (gère display de mok et fermer)
@@ -39208,7 +39248,10 @@ function resetAll(){
       setTimeout(()=>showModal(
         sel.length===cats.length?'Tout r\u00e9initialiser ?':'R\u00e9initialiser '+sel.length+' cat\u00e9gorie'+(sel.length>1?'s':'')+'?',
         'Irr\u00e9versible : '+names+'.',
-        ()=>{ sel.forEach(cat=>resets[cat.id]()); saveS(); renderMenu(); }
+        ()=>{ sel.forEach(cat=>resets[cat.id]());
+          // V11.10.1 — tout coché : repartir des classes par défaut (structure comprise)
+          if(sel.length===cats.length){ S.cl=defaultState().cl; }
+          saveS(); renderMenu(); }
       ),50);
     };
   }
