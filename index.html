@@ -3945,7 +3945,7 @@ body:has(#sdc-bg) #font-ctrl{display:none}
         <button class="edt-act-btn" onclick="edtActCancel()">✕ Annuler</button>
         <button class="edt-act-btn" onclick="edtActMove()">↕ Déplacer</button>
         <button class="edt-act-btn" id="edt-act-rattacher" onclick="edtActRattacher()" title="Rattacher à une séance de progression">📚 Rattacher</button>
-        <button class="edt-act-btn" style="margin-left:auto" onclick="edtActAdd()">+ Ajouter</button>
+        <!-- V11.18.3 — « + Ajouter » retiré : le bouton ＋ permanent du bandeau de la date le remplace (V11.17.0) -->
       </div>
     </div>
 
@@ -4977,7 +4977,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.18.0';
+const APP_VERSION = 'v11.18.3';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -8718,7 +8718,7 @@ function renderHomeMobile(){
     const {events, isVacance} = resolveDay(targetStr);
     if(isVacance){
       bodyHtml = '<div class="hm-body"><div class="hm-empty" style="color:#8B5CF6">🏖 Vacances</div></div>';
-    } else if(!events || !events.some(e=>!e.cancelled)){
+    } else if(!events || (!events.some(e=>!e.cancelled) && !((typeof _reuDuJour==='function') ? _reuDuJour(targetStr).length : 0))){   // V11.18.2 — réunion un jour sans cours
       bodyHtml = '<div class="hm-body"><div class="hm-empty">Pas de cours ce jour.</div></div>';
     } else {
       // Injecter les réunions REU si présentes (idem renderEdtList)
@@ -30699,7 +30699,8 @@ function edtActRattacher(){
    Avant : classe obligatoire (6 classes par niveau au plus), matière principale
    implicite. Maintenant « Pour » = une classe, un groupe (demi-groupe ou groupe
    inter-classes) ou une autre intervention (intitulé libre : réunion, conseil,
-   AP…), et une matière au choix. Le cours reste un override 'add' de l'EDT ;
+   AP…), et une matière au choix. V11.18.1 : « Une réunion » crée une vraie réunion
+   (S.reunions, comme l'écran Réunions) au lieu d'un cours sans classe. Le cours reste un override 'add' de l'EDT ;
    le lien classe / groupe / matière passe par S.edtMapping, comme pour un cours
    importé (mêmes formats que l'écran Rattachements EDT). */
 function _edtAddClasses(){
@@ -30778,7 +30779,8 @@ function edtActAdd(){
       <label style="color:var(--tx2);min-width:70px">Pour</label>
       <label><input type="radio" name="add-pour" value="classe" checked> Une classe</label>
       <label${groupes.length?'':' title="Aucun groupe défini (Rattachements EDT ou Groupes)" style="opacity:.5"'}><input type="radio" name="add-pour" value="groupe"${groupes.length?'':' disabled'}> Un groupe</label>
-      <label><input type="radio" name="add-pour" value="autre"> Autre (réunion, conseil, AP…)</label>
+      <label title="Enregistrée dans Réunions, comme une réunion créée là-bas"><input type="radio" name="add-pour" value="reunion"> Une réunion</label>
+      <label><input type="radio" name="add-pour" value="autre"> Autre (AP, permanence, sortie…)</label>
     </div>
     <div style="display:flex;align-items:center;gap:8px" id="add-row-cls">
       <label style="color:var(--tx2);min-width:70px">Classe</label>
@@ -30788,16 +30790,20 @@ function edtActAdd(){
       <label style="color:var(--tx2);min-width:70px">Groupe</label>
       <select id="add-grp" style="${IN};flex:1">${groupes.map(x=>`<option value="${esc(x.gid)}">${esc(x.lib)}</option>`).join('')}</select>
     </div>
+    <div style="display:none;align-items:center;gap:8px" id="add-row-reu">
+      <label style="color:var(--tx2);min-width:70px">Type</label>
+      <select id="add-reu-type" style="${IN};flex:1">${_reuTypes().map(x=>`<option value="${esc(x.id)}">${esc((x.ic||'')+' '+x.l)}</option>`).join('')}</select>
+    </div>
     <div style="display:none;align-items:center;gap:8px" id="add-row-lib">
       <label style="color:var(--tx2);min-width:70px">Intitulé</label>
-      <input type="text" id="add-lib" maxlength="60" placeholder="ex. Conseil de classe 3e2, Réunion parents, AP" style="${IN};flex:1">
+      <input type="text" id="add-lib" maxlength="60" placeholder="ex. AP, Permanence, Sortie au musée" style="${IN};flex:1">
     </div>
     <div style="display:flex;align-items:center;gap:8px" id="add-row-mat">
       <label style="color:var(--tx2);min-width:70px">Matière</label>
       <select id="add-mat" style="${IN};flex:1">${mats.map(id=>`<option value="${esc(id)}">${esc(matiereLabel(id))}</option>`).join('')}</select>
     </div>
     <div style="display:flex;align-items:center;gap:8px">
-      <label style="color:var(--tx2);min-width:70px">Salle</label>
+      <label style="color:var(--tx2);min-width:70px" id="add-salle-lbl">Salle</label>
       <input type="text" id="add-salle" placeholder="ex: 100" style="${IN};width:80px">
     </div>
   `;
@@ -30806,8 +30812,13 @@ function edtActAdd(){
   const majPour=()=>{ const v=(wrap.querySelector('input[name="add-pour"]:checked')||{}).value||'classe';
     $('add-row-cls').style.display=v==='classe'?'flex':'none';
     $('add-row-grp').style.display=v==='groupe'?'flex':'none';
-    $('add-row-lib').style.display=v==='autre'?'flex':'none';
-    $('add-row-mat').style.display=(v==='autre' || mats.length<2)?'none':'flex'; };
+    $('add-row-reu').style.display=v==='reunion'?'flex':'none';
+    $('add-row-lib').style.display=(v==='autre'||v==='reunion')?'flex':'none';
+    // V11.18.1 — réunion : intitulé facultatif (le type sert de titre), « Lieu » au lieu de « Salle »
+    $('add-lib').placeholder = v==='reunion' ? ('Facultatif : '+_reuTypeDe($('add-reu-type').value).l) : 'ex. AP, Permanence, Sortie au musée';
+    $('add-salle-lbl').textContent = v==='reunion' ? 'Lieu' : 'Salle';
+    $('add-row-mat').style.display=(v==='autre' || v==='reunion' || mats.length<2)?'none':'flex'; };
+  $('add-reu-type').onchange=majPour;
   wrap.querySelectorAll('input[name="add-pour"]').forEach(r=>{ r.onchange=majPour; });
   $('add-slot').onchange=()=>{ const e=slotsLbl[+$('add-slot').value]; if(e){ $('add-deb').value=e.deb; $('add-fin').value=e.fin; } };
   majPour();
@@ -30817,9 +30828,18 @@ function edtActAdd(){
     const pour=(wrap.querySelector('input[name="add-pour"]:checked')||{}).value||'classe';
     const cible=pour==='classe' ? $('add-cls').value : (pour==='groupe' ? $('add-grp').value : null);
     const err=!date ? 'Choisissez une date.' : (!deb||!fin||fin<=deb) ? 'L’heure de fin doit être après l’heure de début.'
-      : (pour!=='autre' && !cible) ? 'Choisissez une classe ou un groupe.' : (pour==='autre' && !$('add-lib').value.trim()) ? 'Donnez un intitulé.' : '';
+      : ((pour==='classe'||pour==='groupe') && !cible) ? 'Choisissez une classe ou un groupe.' : (pour==='autre' && !$('add-lib').value.trim()) ? 'Donnez un intitulé.' : '';
     // Le bouton OK ferme toujours la fenêtre : on signale l'erreur dans une nouvelle fenêtre, rien n'est ajouté.
-    if(err){ showModalLater('Cours non ajouté', err, null, true); return; }
+    if(err){ showModalLater(pour==='reunion' ? 'Réunion non ajoutée' : 'Cours non ajouté', err, null, true); return; }
+    // V11.18.1 — Une réunion est enregistrée comme celles de l'écran Réunions (S.reunions,
+    // via _reuCreer) et non comme un cours de l'EDT : elle a sa carte 🤝 sur l'accueil,
+    // s'ouvre dans Réunions (ordre du jour, notes, compte rendu, élèves…).
+    if(pour==='reunion'){
+      const r=_reuCreer(_reuStore(), {type:$('add-reu-type').value, titre:$('add-lib').value, date, debut:deb, fin, lieu:$('add-salle').value.trim()}, Date.now());
+      saveS(); edtNavToDate(date);
+      if(typeof showDropToast==='function') showDropToast('🤝 Réunion ajoutée : '+r.titre);
+      return;
+    }
     const matiere=(pour==='autre' || mats.length<2) ? null : $('add-mat').value;
     const summary=_edtAddResumeEtLien(pour, cible, matiere, $('add-lib').value);
     const salle=$('add-salle').value;
@@ -39070,7 +39090,9 @@ function renderEdtList(){
     const listEl=document.getElementById('edt-list-am'); if(listEl){listEl._events=[]; listEl._targetStr=targetStr;}
     return;
   }
-  if(!events.some(e=>!e.cancelled)){
+  // V11.18.2 — un jour sans cours mais avec une réunion affiche la réunion (avant : « Pas de cours. »)
+  let _nbReu=0; try{ _nbReu=_reuDuJour(targetStr).length; }catch(e){}
+  if(!events.some(e=>!e.cancelled) && !_nbReu){
     amEl.innerHTML='<div class="edt-empty" style="padding:.7rem .9rem;font-size:11px;color:var(--tx3)">Pas de cours.</div>';
     return;
   }
