@@ -4612,7 +4612,7 @@ window._simHandleDisable = _simHandleDisable;
     <div id="edt-pane-vacances" style="display:none">
       <div class="edt-section">
         <div class="edt-section-title">🏖 Vacances scolaires &amp; jours fériés — Zone C (Versailles)</div>
-        <p style="font-size:11px;color:var(--tx3);margin-bottom:.8rem">Les dates officielles 2025-2026 sont pré-chargées. Vous pouvez en ajouter ou supprimer.</p>
+        <p style="font-size:11px;color:var(--tx3);margin-bottom:.8rem">Les dates officielles 2025-2026 sont pré-chargées. Vous pouvez en ajouter ou supprimer.<br>Comme dans le calendrier officiel, le début est le samedi de fin des cours et la fin le lundi de reprise : ce samedi et ce lundi restent des jours de classe.</p>
         <div id="edt-vac-list"></div>
         <button class="add-btn-small" style="margin-top:.6rem" onclick="addVacance()">+ Ajouter une période</button>
       </div>
@@ -4974,7 +4974,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.10.1';
+const APP_VERSION = 'v11.12.0';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -5517,6 +5517,34 @@ const VACANCES_DEFAULT=[
   {id:'f9', label:'Lundi Pentecôte',      debut:'2027-05-17', fin:'2027-05-17'},
   {id:'f10',label:'Fête Nationale',       debut:'2027-07-14', fin:'2027-07-14'},
 ];
+
+/** V11.12.0 — Vrai si la date tombe dans la période v (vacances ou férié).
+ *  Convention des dates officielles (voir ci-dessus) : debut = samedi de « fin des
+ *  cours », fin = lundi de reprise. Ces deux jours sont des JOURS DE CLASSE (cours le
+ *  samedi matin, reprise le lundi) : avant, le test inclusif debut..fin les comptait
+ *  en vacances et leurs cours disparaissaient. On les exclut donc pour une période de
+ *  vacances de plusieurs jours ; un férié (id 'f…') ou une période d'un seul jour
+ *  reste inclusive, et une fin qui n'est pas un lundi (ex. été au 31/08) aussi.
+ *  Les données stockées ne changent pas. */
+function _vacJourSem(d){ return new Date(d+'T12:00:00Z').getUTCDay(); }   // 0 = dimanche … 6 = samedi
+function _vacCouvre(v, dateStr){
+  if(!v || !v.debut || !v.fin || !dateStr) return false;
+  if(dateStr<v.debut || dateStr>v.fin) return false;
+  const ferie = String(v.id||'').charAt(0)==='f';
+  if(ferie || v.fin<=v.debut) return true;
+  if(dateStr===v.debut && _vacJourSem(v.debut)===6) return false;   // samedi de fin des cours
+  if(dateStr===v.fin && _vacJourSem(v.fin)===1) return false;       // lundi de reprise
+  return true;
+}
+/** V11.12.0 — Premier et dernier jour réellement sans cours de la période v
+ *  (samedi de fin des cours et lundi de reprise retirés). {debut, fin}. */
+function _vacBornesOff(v){
+  const dec=(d,n)=>{ const x=new Date(d+'T12:00:00Z'); x.setUTCDate(x.getUTCDate()+n); return x.toISOString().slice(0,10); };
+  let a=v.debut, b=v.fin;
+  if(!_vacCouvre(v, a)) a=dec(a,1);
+  if(!_vacCouvre(v, b)) b=dec(b,-1);
+  return {debut:a, fin:b};
+}
 
 // V035-V11.3.11 — Dates par défaut d'une période : 1er septembre → 10 juillet
 // de l'année suivante, avec startLundi calé sur le lundi (≤) du 1er septembre
@@ -16498,7 +16526,7 @@ function renderProfCal7(){
     if(r && r.isVacance){
       const lblV = document.createElement('div');
       lblV.className='cal7-day-vac';
-      const vac = (S.edt.vacances||[]).find(v=>dateStr>=v.debut&&dateStr<=v.fin);
+      const vac = (S.edt.vacances||[]).find(v=>_vacCouvre(v, dateStr));   // V11.12.0
       lblV.textContent = (vac && vac.id && vac.id.startsWith('f')) ? '· férié ·' : '· vacances ·';
       dayCell.appendChild(lblV);
       grid.appendChild(dayCell);
@@ -23325,25 +23353,68 @@ function renderParamsStatuts(body){
 }
 
 /* ---- Sonnerie ---- */
-// V035-v181.15.0 — Active/desactive le creneau S0 (13:00-13:40, libelle 'S0').
-// Insertion en position chronologique (avant le 1er creneau demarrant apres
-// 13:00, donc avant S1 a 13:45). Le libelle 'S0' est porte par le 3e element
-// du tableau customBell ; _splitBellsAmPm l'affiche tel quel sans renumeroter.
-function _toggleCreneauS0(on){
+// V035-v181.15.0 — Active/desactive le creneau S0 (libelle 'S0').
+// V11.11.0 — Horaires du S0 réglables (avant : 13:00-13:40 en dur). Le créneau
+// reste repéré par son LIBELLÉ 'S0' (3e élément de customBell), jamais par son
+// heure : les clés existantes (slotsOff 'lun-S0', 'lun-S1'…) ne changent pas
+// quand on déplace ses horaires.
+function _s0Index(){
+  return (S.customBell||[]).findIndex(s=>s && s[2]==='S0');
+}
+// Horaires proposés à l'activation : 40 min finissant 5 min avant le premier
+// créneau de l'après-midi (13:00-13:40 avec la grille par défaut).
+function _s0HorairesProposes(){
+  const toMin=h=>{ const p=String(h).split(':'); return (+p[0]||0)*60+(+p[1]||0); };
+  const toHHMM=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  const bell=(S.customBell||BELL_SCHEDULE).filter(s=>s && s[2]!=='S0');
+  const s1=bell.find(s=>toMin(s[0])>=12*60+30);
+  if(!s1) return ['13:00','13:40'];
+  const fin=toMin(s1[0])-5, deb=fin-40;
+  if(deb<11*60) return ['13:00','13:40'];
+  return [toHHMM(deb), toHHMM(fin)];
+}
+// Replace l'entrée S0 à sa position chronologique (après un changement d'heure).
+function _s0Replacer(){
+  const i=_s0Index(); if(i<0) return;
+  const e=S.customBell.splice(i,1)[0];
+  const pos=S.customBell.findIndex(s=>String(s[0])>String(e[0]));
+  if(pos<0) S.customBell.push(e); else S.customBell.splice(pos,0,e);
+}
+function _toggleCreneauS0(on, deb, fin){
   if(!S.customBell) S.customBell=[...BELL_SCHEDULE.map(s=>[...s])];
-  const has = S.customBell.some(s=>s && s[2]==='S0');
+  const has = _s0Index()>=0;
   if(on && !has){
-    const pos = S.customBell.findIndex(s=>String(s[0])>'13:00');
-    const entry=['13:00','13:40','S0'];
-    if(pos<0) S.customBell.push(entry); else S.customBell.splice(pos,0,entry);
+    const h=(deb && fin) ? [deb,fin] : _s0HorairesProposes();
+    S.customBell.push([h[0],h[1],'S0']);
+    _s0Replacer();
     saveS();
   } else if(!on && has){
     S.customBell = S.customBell.filter(s=>!(s && s[2]==='S0'));
     saveS();
   }
 }
-function renderParamsSonnerie(){
-  const pane=document.getElementById('params-pane-sonnerie');
+// V11.11.0 — Change les horaires du S0. Renvoie un message d'erreur ou ''.
+function _s0DefinirHoraires(deb, fin){
+  const i=_s0Index(); if(i<0) return 'Créneau S0 non activé.';
+  if(!/^\d\d:\d\d$/.test(deb||'') || !/^\d\d:\d\d$/.test(fin||'')) return 'Heure invalide.';
+  if(fin<=deb) return 'L\u2019heure de fin doit être après l\u2019heure de début.';
+  S.customBell[i][0]=deb; S.customBell[i][1]=fin;
+  _s0Replacer(); saveS();
+  return '';
+}
+// V11.11.0 — Créneaux qui chevauchent le S0 (pour avertir, sans bloquer).
+function _s0Chevauchements(){
+  const i=_s0Index(); if(i<0) return [];
+  const e=S.customBell[i];
+  return S.customBell.filter((s,j)=>j!==i && s && s[0]<e[1] && e[0]<s[1]);
+}
+function renderParamsSonnerie(cible){
+  // V11.11.0 — Même défaut que renderParamsClasses (corrigé en V11.7.0) : les
+  // re-rendus sans argument (case S0, ajout/suppression de créneau, ↺) écrivaient
+  // dans la source cachée #params-pane-sonnerie, donc rien ne bougeait à l'écran.
+  if(cible && cible.nodeType===1) renderParamsSonnerie._cible=cible;
+  const vis=renderParamsSonnerie._cible;
+  const pane=(cible && cible.nodeType===1) ? cible : ((vis && vis.isConnected) ? vis : document.getElementById('params-pane-sonnerie'));
   pane.innerHTML='';
   if(!S.customBell) S.customBell=[...BELL_SCHEDULE.map(s=>[...s])];
 
@@ -23411,17 +23482,46 @@ function renderParamsSonnerie(){
   btnRow.appendChild(addBtn); btnRow.appendChild(resetBtn);
   pane.appendChild(btnRow);
 
-  // V035-v181.15.0 — Toggle creneau S0 (13:00-13:40), insere avant S1.
-  const s0Active = S.customBell.some(s=>s && s[2]==='S0');
+  // V035-v181.15.0 — Toggle creneau S0, insere avant S1.
+  // V11.11.0 — Horaires du S0 réglables ici (avant : 13h00–13h40 en dur).
+  const s0Idx = _s0Index();
+  const s0Active = s0Idx>=0;
   const s0Row=document.createElement('div');
-  s0Row.style.cssText='display:flex;align-items:center;gap:8px;margin-top:1rem;padding:8px 10px;border:1px dashed var(--brd);border-radius:var(--r2);background:var(--sur2)';
+  s0Row.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:1rem;padding:8px 10px;border:1px dashed var(--brd);border-radius:var(--r2);background:var(--sur2)';
   const s0Lbl=document.createElement('label');
   s0Lbl.style.cssText='display:flex;align-items:center;gap:8px;font-size:12px;color:var(--tx);cursor:pointer';
   const s0Chk=document.createElement('input'); s0Chk.type='checkbox'; s0Chk.checked=s0Active;
-  s0Chk.onchange=()=>{ _toggleCreneauS0(s0Chk.checked); renderParamsSonnerie(); };
+  const s0Prop = s0Active ? [S.customBell[s0Idx][0], S.customBell[s0Idx][1]] : _s0HorairesProposes();
+  const s0Deb=document.createElement('input'); s0Deb.type='time'; s0Deb.value=s0Prop[0];
+  const s0Fin=document.createElement('input'); s0Fin.type='time'; s0Fin.value=s0Prop[1];
+  [s0Deb,s0Fin].forEach(inp=>{ inp.style.cssText='padding:3px 6px;border:1px solid var(--brd);border-radius:var(--r1);font-size:12px;background:var(--bg);color:var(--tx);outline:none'; });
+  const s0Msg=document.createElement('div');
+  s0Msg.style.cssText='flex-basis:100%;font-size:11px;color:#B45309;display:none';
+  const s0Avert=(txt)=>{ s0Msg.textContent=txt||''; s0Msg.style.display=txt?'block':'none'; };
+  s0Chk.onchange=()=>{ _toggleCreneauS0(s0Chk.checked, s0Deb.value, s0Fin.value); renderParamsSonnerie(); };
+  const s0Changer=()=>{
+    if(!s0Chk.checked) return; // simple proposition tant que la case n'est pas cochée
+    const err=_s0DefinirHoraires(s0Deb.value, s0Fin.value);
+    if(err){ s0Avert(err); return; }
+    renderParamsSonnerie();
+  };
+  s0Deb.onchange=s0Changer; s0Fin.onchange=s0Changer;
   s0Lbl.appendChild(s0Chk);
-  s0Lbl.appendChild(document.createTextNode('Activer le créneau S0 (13h00–13h40), avant S1'));
+  s0Lbl.appendChild(document.createTextNode('Activer le créneau S0, de'));
   s0Row.appendChild(s0Lbl);
+  s0Row.appendChild(s0Deb);
+  const s0A=document.createElement('span'); s0A.textContent='à'; s0A.style.cssText='font-size:12px;color:var(--tx)';
+  s0Row.appendChild(s0A);
+  s0Row.appendChild(s0Fin);
+  s0Row.appendChild(s0Msg);
+  if(s0Active){
+    const ch=_s0Chevauchements();
+    if(ch.length) s0Avert('⚠ Le S0 chevauche le créneau '+ch.map(c=>c[0]+'–'+c[1]).join(', ')+'. Ajustez les horaires.');
+  }
+  const s0Note=document.createElement('div');
+  s0Note.style.cssText='flex-basis:100%;font-size:11px;color:var(--tx3)';
+  s0Note.textContent='Le S0 est toujours rattaché à l\u2019après-midi, même s\u2019il commence avant 12h30. Les cours déjà placés sur l\u2019ancien horaire ne sont pas déplacés.';
+  s0Row.appendChild(s0Note);
   pane.appendChild(s0Row);
 
   // V031-v181.11.0 — Section "Rappels sonores de fin de cours" déplacée ici
@@ -27801,7 +27901,7 @@ function updateClock(){
 function resolveDay(dateStr){
   const edt=S.edt;
   // Check vacances
-  const isVac=edt.vacances.some(v=>dateStr>=v.debut&&dateStr<=v.fin);
+  const isVac=edt.vacances.some(v=>_vacCouvre(v, dateStr));   // V11.12.0 — samedi de fin des cours / lundi de reprise = jours de classe
 
   // Find active période
   const periode=edt.periodes.find(p=>dateStr>=p.debut&&dateStr<=p.fin);
@@ -55553,7 +55653,9 @@ function _splitBellsAmPm(){
   const aprem = [];
   sched.forEach((slot, i)=>{
     const deb = slot[0], fin = slot[1], label = slot[2]; // 3e element optionnel = libelle
-    const isAprem = toMin(deb) >= MIDI_MIN;
+    // V11.11.0 — Un créneau libellé « S… » (ex. S0) va toujours dans l'après-midi,
+    // même s'il commence avant 12:30 (S0 à 12:20 dans certains établissements).
+    const isAprem = (label && /^S/i.test(label)) || toMin(deb) >= MIDI_MIN;
     const arr = isAprem ? aprem : matin;
     const entry = {deb, fin, idx:i};
     if(label){
@@ -68502,7 +68604,7 @@ function _bilRendre(){
     const typ=(x)=>pastille(x.isDemi ? '½' : 'CE', x.isDemi ? '#E0F2FE' : '#E7E5E4', x.isDemi ? '#075985' : '#44403C');
     const info=(e)=>{ const r=_bilEl('div','font-size:12.5px;padding:5px 10px;border-radius:6px;margin:3px 0;'+(e.ferie ? 'color:var(--tx3);background:var(--sur2)' : 'color:#075985;background:#F0F9FF'),
         (e.ferie ? '📅 Jour férié · ' : '🏖 ')+e.label+' · '+(e.debut===e.fin ? _bilJour(e.debut) : 'du '+_bilJour(e.debut)+' au '+_bilJour(e.fin))+(e.n.length ? ' — '+e.n.length+' cours en moins ('+ce(e.n)+')' : '')); bd.appendChild(r); };
-    const conges=(du, au)=>((S.edt && S.edt.vacances)||[]).filter(v=>v && v.debut<=au && v.fin>=du).map(v=>{ const a=v.debut<du ? du : v.debut, b=v.fin>au ? au : v.fin; return {date:a, debut:v.debut, fin:v.fin, label:v.label||(String(v.id||'').indexOf('f')===0 ? 'férié' : 'vacances'), ferie:String(v.id||'').indexOf('f')===0, n:_bilPerdus(cls, a, b)}; })
+    const conges=(du, au)=>((S.edt && S.edt.vacances)||[]).filter(v=>v && v.debut && v.fin).map(v=>Object.assign({}, v, _vacBornesOff(v))).filter(v=>v.debut<=au && v.fin>=du).map(v=>{ const a=v.debut<du ? du : v.debut, b=v.fin>au ? au : v.fin;   /* V11.12.0 — bornes sans le samedi de fin des cours ni le lundi de reprise */ return {date:a, debut:v.debut, fin:v.fin, label:v.label||(String(v.id||'').indexOf('f')===0 ? 'férié' : 'vacances'), ferie:String(v.id||'').indexOf('f')===0, n:_bilPerdus(cls, a, b)}; })
       .filter(e=>!e.ferie || e.n.length).sort((a,b)=>a.date.localeCompare(b.date));
     if(_bil.sens==='avenir'){
       bar.appendChild(_bilEl('span','font-size:13px;color:var(--tx2);margin-left:6px','jusqu’au'));
@@ -70878,9 +70980,12 @@ function renderAgenda(){
   // Sonnerie : créneaux matin vs après-midi
   const bell=getBellSchedule();
   // Séparer matin (avant 12h30) et après-midi
-  const MIDI='12:30';
-  const matin=bell.filter(([d])=>d<MIDI);
-  const aprem=bell.filter(([d])=>d>=MIDI);
+  // V11.11.0 — Découpage commun _splitBellsAmPm (S0 toujours l'après-midi,
+  // libellés respectés) au lieu du seuil 12:30 et du test « 13:00 » en dur.
+  const _splitAg=_splitBellsAmPm();
+  const _lblAg=e=>e.key;
+  const matin=_splitAg.matin.map(e=>[e.deb,e.fin,_lblAg(e)]);
+  const aprem=_splitAg.aprem.map(e=>[e.deb,e.fin,_lblAg(e)]);
 
   // Progression & couleurs — §AgendaProgByLv (S23)
   // En mode "Tout niveaux", chaque classe affichée doit recevoir la prog
@@ -71132,7 +71237,7 @@ function renderAgenda(){
 
   // Lignes matin
   matin.forEach(([debut,fin],i)=>{
-    tbody.appendChild(mkCreneauRow('M'+(i+1), debut, fin, i, i===0));
+    tbody.appendChild(mkCreneauRow(matin[i][2]||('M'+(i+1)), debut, fin, i, i===0));
   });
 
   // Ligne pause méridienne
@@ -71165,10 +71270,9 @@ function renderAgenda(){
   // V035-v181.15.46 — Numérotation après-midi : le créneau 13:00 (S0, activé via
   // la sonnerie) est nommé « S0 » ; les suivants S1, S2… Si S0 n'est pas activé
   // (pas de créneau à 13:00), l'après-midi commence à S1 comme avant.
-  const _hasS0=aprem.length>0 && aprem[0][0]==='13:00';
-  aprem.forEach(([debut,fin],i)=>{
-    const _sNum=_hasS0 ? i : (i+1);
-    tbody.appendChild(mkCreneauRow('S'+_sNum, debut, fin, matin.length+1+i, false));
+  // V11.11.0 — libellé fourni par _splitBellsAmPm (S0 repéré par son libellé).
+  aprem.forEach(([debut,fin,lbl],i)=>{
+    tbody.appendChild(mkCreneauRow(lbl||('S'+(i+1)), debut, fin, matin.length+1+i, false));
   });
 
   tbl.appendChild(tbody);
@@ -71184,12 +71288,12 @@ let vaState = {lv: null, cls: null, allLevels: false, semester: 'all', dateFrom:
 
 /* Returns true if dateStr is a jour férié */
 function isJourFerie(dateStr){
-  return (S.edt.vacances||[]).some(v=>v.id&&v.id.startsWith('f')&&dateStr>=v.debut&&dateStr<=v.fin);
+  return (S.edt.vacances||[]).some(v=>v.id&&v.id.startsWith('f')&&_vacCouvre(v, dateStr));   // V11.12.0
 }
 
 /* Returns vacation label if dateStr is in vacances scolaires (not fériés) */
 function getVacLabel(dateStr){
-  const v=(S.edt.vacances||[]).find(vac=>!vac.id.startsWith('f')&&dateStr>=vac.debut&&dateStr<=vac.fin);
+  const v=(S.edt.vacances||[]).find(vac=>!vac.id.startsWith('f')&&_vacCouvre(vac, dateStr));   // V11.12.0
   return v ? v.label : null;
 }
 
