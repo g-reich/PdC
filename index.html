@@ -4977,7 +4977,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.17.0';
+const APP_VERSION = 'v11.18.0';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -61755,6 +61755,279 @@ function openDurationRingPop(anchor, currentValue, onPick){
     document.addEventListener('mousedown', closer, true); document.addEventListener('keydown', esc, true);
   },0);
 }
+/* ════════════════════════════════════════════════════════════════════
+   V11.18.0 — Import / export de séquences (Progression pédagogique)
+   ──────────────────────────────────────────────────────────────────
+   Sert à recopier des séquences d'un établissement à l'autre (données
+   séparées depuis la v11.9.0) ou à les partager avec un collègue.
+   Fichier JSON : {type:'pdc-progression', version:1, app, matiere, exporte,
+     scopes:[{scope, libelle, niveau, sequences:[…]}], customComps:[…], customConns:[…]}
+   Seule la BIBLIOTHÈQUE part dans le fichier (séquences, séances, tâches, documents,
+   ressources, TAF, évaluations, compétences et connaissances visées) : ni placement
+   dans le planning, ni séances faites, ni donnée élève.
+   À l'import, tous les identifiants sont refaits (séquence, séances, évaluations,
+   lignes) : une séquence importée n'entre jamais en collision avec l'existant, même
+   importée deux fois. Les compétences / connaissances PERSONNALISÉES sont rapprochées
+   par leur libellé : leurs ids (C001…) ne veulent rien dire d'un établissement à l'autre.
+   ════════════════════════════════════════════════════════════════════ */
+const _PRG_CHAMPS={
+  comps:{ seq:['evalComps','prereqComps','baseComps'], sean:['compIds'], ev:['comps'] },
+  conns:{ seq:['evalConns','prereqConns','baseConns'], sean:['connIds'], ev:['conns'] }
+};
+let _prgCompteur=0;
+function _prgNouvelId(pfx){ return pfx+'_'+Date.now().toString(36)+'_'+(_prgCompteur++).toString(36); }
+/** Libellé d'un scope (niveau ou groupe) tel que dans le menu « Scope ». */
+function _prgScopeLibelle(sc){
+  if(_isGrpScopeId(sc)){
+    const g=S.groupes[sc];
+    return (grpIsInterClasse(g)?'👥 ':'◗ ')+(g.label||sc)+(g.parentCls?' ('+clsNom(g.parentCls)+')':'');
+  }
+  return LBL[sc]||sc;
+}
+/** Scopes de la page Progression : niveaux actifs puis groupes à progression propre. */
+function _prgScopes(){
+  const niv=LEVELS.filter(l=>S.en[l]);
+  const grp=Object.values(S.groupes||{}).filter(g=>g && g.id && _grpHasOwnProg(g))
+    .sort((a,b)=>String(a.label||'').localeCompare(String(b.label||''),'fr')).map(g=>g.id);
+  return niv.concat(grp);
+}
+/** Séquences PROPRES d'un scope : un scope qui pointe vers un autre (progression
+ *  partagée, S.progressionRefs) n'en a pas, on n'exporte pas deux fois la même. */
+function _prgSeqsPropres(sc){
+  if(S.progressionRefs && S.progressionRefs[sc]) return [];
+  return (S.progression && Array.isArray(S.progression[sc])) ? S.progression[sc] : [];
+}
+/** Parcourt tous les tableaux d'ids de compétences (kind='comps') ou de connaissances
+ *  ('conns') d'une séquence. f(tableau, cle, objet) peut remplacer le tableau. */
+function _prgPourIds(q, kind, f){
+  const ch=_PRG_CHAMPS[kind];
+  ch.seq.forEach(k=>{ if(Array.isArray(q[k])) f(q[k], k, q); });
+  (q.seances||[]).forEach(sn=>sn && ch.sean.forEach(k=>{ if(Array.isArray(sn[k])) f(sn[k], k, sn); }));
+  (q.evals||[]).forEach(e=>e && ch.ev.forEach(k=>{ if(Array.isArray(e[k])) f(e[k], k, e); }));
+}
+function _prgIdsUtilises(seqs, kind){
+  const ids=new Set(); seqs.forEach(q=>_prgPourIds(q, kind, a=>a.forEach(i=>ids.add(i)))); return ids;
+}
+/** choix = {scope:[seqId…]} → contenu du fichier. */
+function _prgExportContenu(choix){
+  const scopes=[], toutes=[];
+  Object.keys(choix).forEach(sc=>{
+    const ids=new Set(choix[sc]);
+    const seqs=_prgSeqsPropres(sc).filter(q=>q && ids.has(q.id)).map(q=>JSON.parse(JSON.stringify(q)));
+    if(!seqs.length) return;
+    toutes.push(...seqs);
+    scopes.push({scope:sc, libelle:_prgScopeLibelle(sc), niveau:_scopeLevelOf(sc), sequences:seqs});
+  });
+  const uc=_prgIdsUtilises(toutes,'comps'), uk=_prgIdsUtilises(toutes,'conns');
+  return { type:'pdc-progression', version:1, app:APP_VERSION,
+    matiere:matiereLabel(getMatierePrincipale()), exporte:_todayStr(), scopes,
+    customComps:(S.customComps||[]).filter(c=>c && uc.has(c.id)).map(c=>Object.assign({},c)),
+    customConns:(S.customConns||[]).filter(c=>c && uk.has(c.id)).map(c=>Object.assign({},c)) };
+}
+function _prgTelecharger(nom, contenu){
+  const blob=new Blob([JSON.stringify(contenu, null, 2)], {type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nom; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function _prgSlug(s){
+  return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'').toLowerCase()||'scope';
+}
+/** Liste à cocher (scope → séquences) dans #modal-extra. Renvoie le conteneur.
+ *  blocs = [{cle, titre, seqs:[{id,titre,num,nb}], coche, extra?(HTMLElement)}] */
+function _prgListeACocher(blocs){
+  const ex=document.getElementById('modal-extra'); ex.innerHTML='';
+  const box=document.createElement('div');
+  box.style.cssText='max-height:52vh;overflow:auto;margin-top:8px;border:1px solid var(--brd);border-radius:8px;padding:6px 10px;text-align:left';
+  blocs.forEach(b=>{
+    const sec=document.createElement('div'); sec.style.cssText='padding:6px 0;border-bottom:1px solid var(--brd)'; sec.dataset.bloc=b.cle;
+    const head=document.createElement('label'); head.style.cssText='display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px;cursor:pointer';
+    const tout=document.createElement('input'); tout.type='checkbox'; tout.checked=!!b.coche;
+    head.appendChild(tout); head.appendChild(document.createTextNode(b.titre+' — '+b.seqs.length+' séquence'+(b.seqs.length>1?'s':'')));
+    sec.appendChild(head);
+    if(b.extra) sec.appendChild(b.extra);
+    const lst=document.createElement('div'); lst.style.cssText='padding-left:22px;display:flex;flex-direction:column;gap:2px;margin-top:3px';
+    b.seqs.forEach(q=>{
+      const l=document.createElement('label'); l.style.cssText='display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer';
+      const c=document.createElement('input'); c.type='checkbox'; c.checked=!!b.coche; c.dataset.seq=q.id; c.className='prg-seq-chk';
+      l.appendChild(c); l.appendChild(document.createTextNode((q.num?('Séq. '+q.num+' · '):'')+(q.titre||'Séquence sans titre')+' ('+q.nb+' séance'+(q.nb>1?'s':'')+')'));
+      lst.appendChild(l);
+    });
+    tout.onchange=()=>lst.querySelectorAll('.prg-seq-chk').forEach(c=>{ c.checked=tout.checked; });
+    lst.addEventListener('change',()=>{ const cs=[...lst.querySelectorAll('.prg-seq-chk')]; tout.checked=cs.every(c=>c.checked); tout.indeterminate=!tout.checked && cs.some(c=>c.checked); });
+    sec.appendChild(lst); box.appendChild(sec);
+  });
+  ex.appendChild(box);
+  return box;
+}
+function _prgCoches(box){
+  const r={};
+  box.querySelectorAll('[data-bloc]').forEach(sec=>{
+    const ids=[...sec.querySelectorAll('.prg-seq-chk')].filter(c=>c.checked).map(c=>c.dataset.seq);
+    if(ids.length) r[sec.dataset.bloc]=ids;
+  });
+  return r;
+}
+function _prgResumeSeq(q){ return {id:q.id, titre:q.titre, num:q.num, nb:(q.seances||[]).length}; }
+
+/** Bouton « 📤 Exporter » : choix des séquences puis téléchargement du fichier. */
+function _prgExporter(scopeCourant){
+  const scs=_prgScopes().filter(sc=>_prgSeqsPropres(sc).length);
+  if(!scs.length){ showModal('📤 Exporter des séquences', 'Il n’y a encore aucune séquence à exporter.', null, true); return; }
+  const courantAvecSeqs=scs.includes(scopeCourant);
+  showModal('📤 Exporter des séquences',
+    'Cochez les séquences à mettre dans le fichier. Il contient la progression seulement (séances, tâches, documents, ressources, TAF, évaluations, compétences) : rien sur les élèves ni sur le planning.',
+    ()=>{
+      const choix=_prgCoches(box);
+      const n=Object.values(choix).reduce((a,l)=>a+l.length,0);
+      if(!n){ showModalLater('Export des séquences', 'Aucune séquence cochée : aucun fichier créé.', null, true); return; }
+      const c=_prgExportContenu(choix);
+      const nomScope=c.scopes.length===1 ? _prgSlug(c.scopes[0].libelle.replace(/^[^\w]+/,'')) : 'plusieurs-scopes';
+      _prgTelecharger('sequences-'+nomScope+'-'+c.exporte+'.json', c);
+      if(typeof showDropToast==='function') showDropToast('📤 '+n+' séquence'+(n>1?'s':'')+' exportée'+(n>1?'s':''));
+    }, false);
+  const mok=document.getElementById('mok'); if(mok) mok.textContent='Exporter';
+  const box=_prgListeACocher(scs.map(sc=>({ cle:sc, titre:_prgScopeLibelle(sc),
+    seqs:_prgSeqsPropres(sc).filter(Boolean).map(_prgResumeSeq),
+    coche: courantAvecSeqs ? sc===scopeCourant : true })));
+}
+
+/** Lit un fichier de séquences. Renvoie {scopes, matiere, customComps, customConns}
+ *  ou lance une erreur lisible. */
+function _prgLireFichier(texte){
+  let d; try{ d=JSON.parse(texte); }catch(e){ throw new Error('Le fichier n’est pas un JSON valide.'); }
+  if(!d || d.type!=='pdc-progression' || !Array.isArray(d.scopes)) throw new Error('Ce fichier n’est pas un fichier de séquences PlanClasse.');
+  if((parseInt(d.version)||1)>1) throw new Error('Ce fichier vient d’une version plus récente de l’application : mettez-la à jour avant de l’importer.');
+  const okSeq=q=>q && typeof q==='object' && !Array.isArray(q) && (q.seances===undefined || Array.isArray(q.seances));
+  const scopes=d.scopes.filter(s=>s && typeof s==='object').map((s,i)=>({
+    cle:'f'+i, scope:String(s.scope||''), libelle:String(s.libelle||s.scope||'Scope '+(i+1)).slice(0,80),
+    niveau:String(s.niveau||''), sequences:(Array.isArray(s.sequences)?s.sequences:[]).filter(okSeq)
+  })).filter(s=>s.sequences.length);
+  if(!scopes.length) throw new Error('Aucune séquence dans ce fichier.');
+  const perso=L=>(Array.isArray(L)?L:[]).filter(c=>c && c.id && typeof c.label==='string');
+  return { scopes, matiere:String(d.matiere||''), customComps:perso(d.customComps), customConns:perso(d.customConns) };
+}
+/** Rapproche les compétences (kind='comps') ou connaissances ('conns') personnalisées du
+ *  fichier de celles de l'établissement, par libellé ; ajoute les manquantes.
+ *  Renvoie {ancienId: idDansCetEtablissement}. */
+function _prgRapprocherPerso(liste, kind, niveaux){
+  const cle=kind==='comps' ? 'customComps' : 'customConns';
+  if(!Array.isArray(S[cle])) S[cle]=[];
+  const cible=S[cle], map={};
+  const ajouterNiv=x=>{ if(Array.isArray(x.niveaux) && x.niveaux.length) niveaux.forEach(n=>{ if(n && !x.niveaux.includes(n)) x.niveaux.push(n); }); };
+  liste.forEach(c=>{
+    const lab=String(c.label||'').trim().toLowerCase();
+    const t=lab && cible.find(x=>x && String(x.label||'').trim().toLowerCase()===lab);
+    if(t){ ajouterNiv(t); map[c.id]=t.id; return; }
+    const n=JSON.parse(JSON.stringify(c)); delete n.source;
+    if(cible.some(x=>x && x.id===n.id)) n.id = (kind==='comps' && typeof nextCustomCompId==='function') ? nextCustomCompId() : _prgNouvelId(String(c.id));
+    ajouterNiv(n); cible.push(n); map[c.id]=n.id;
+  });
+  return map;
+}
+/** Copie d'une séquence du fichier avec des identifiants neufs. */
+function _prgCloner(q, mapC, mapK){
+  const n=JSON.parse(JSON.stringify(q));
+  n.id=_prgNouvelId('seq');
+  const seanMap={};
+  n.seances=(Array.isArray(n.seances)?n.seances:[]).filter(sn=>sn && typeof sn==='object').map(sn=>{
+    const id=_prgNouvelId('sean'); if(sn.id) seanMap[sn.id]=id; sn.id=id;
+    delete sn.ligneIds;                                   // refaits plus bas (_bibIds)
+    return sn;
+  });
+  n.evals=(Array.isArray(n.evals)?n.evals:[]).filter(e=>e && typeof e==='object').map(e=>{
+    e.id = e.isFinal ? ('ev_'+n.id+'_F') : _evalUuid();
+    if(e.afterSeanceId) e.afterSeanceId = seanMap[e.afterSeanceId] || null;
+    return e;
+  }).filter(e=>e.isFinal || e.afterSeanceId);             // éval intermédiaire sans séance : retirée
+  if(!n.evals.some(e=>e.isFinal)) n.evals.push({id:'ev_'+n.id+'_F', isFinal:true, afterSeanceId:null, titre:'', duree:0, moment:'', contenu:'', comps:[], conns:[]});
+  _prgPourIds(n, 'comps', (a,k,o)=>{ o[k]=[...new Set(a.map(i=>mapC[i]||i))]; });
+  _prgPourIds(n, 'conns', (a,k,o)=>{ o[k]=[...new Set(a.map(i=>mapK[i]||i))]; });
+  n.seances.forEach(sn=>Object.keys(_BIB_CHAMPS).forEach(k=>_bibIds(sn, k)));
+  return n;
+}
+/** Scope proposé pour un bloc du fichier : le même s'il existe ici, sinon le niveau
+ *  du bloc s'il est actif, sinon le scope affiché. */
+function _prgCibleParDefaut(bloc, scs, scopeCourant){
+  if(scs.includes(bloc.scope)) return bloc.scope;
+  if(scs.includes(bloc.niveau)) return bloc.niveau;
+  return scs.includes(scopeCourant) ? scopeCourant : scs[0];
+}
+/** Applique l'import. choix = {cleBloc:[seqId…]}, cibles = {cleBloc: scope}. */
+function _prgAppliquerImport(lu, choix, cibles, passerDoublons){
+  const blocs=lu.scopes.filter(b=>choix[b.cle] && choix[b.cle].length);
+  const seqsDe=b=>{ const ids=new Set(choix[b.cle]); return b.sequences.filter((q,i)=>ids.has(String(i))); };   // repérées par leur rang dans le fichier
+  const toutes=[].concat(...blocs.map(seqsDe));
+  const niveaux=[...new Set(blocs.map(b=>_scopeLevelOf(cibles[b.cle])))];
+  const uc=_prgIdsUtilises(toutes,'comps'), uk=_prgIdsUtilises(toutes,'conns');
+  const mapC=_prgRapprocherPerso(lu.customComps.filter(c=>uc.has(c.id)), 'comps', niveaux);
+  const mapK=_prgRapprocherPerso(lu.customConns.filter(c=>uk.has(c.id)), 'conns', niveaux);
+  const bilan={ajoutees:0, passees:0, inconnues:0, parScope:{}};
+  blocs.forEach(b=>{
+    const sc=cibles[b.cle], prog=getProgression(sc);
+    const titres=new Set(prog.map(q=>String((q&&q.titre)||'').trim().toLowerCase()));
+    const lv=_scopeLevelOf(sc), connues=progMkGetCompMap(lv), connuesK=progMkGetConnMap(lv);
+    seqsDe(b).forEach(q=>{
+      const t=String(q.titre||'').trim().toLowerCase();
+      if(passerDoublons && t && titres.has(t)){ bilan.passees++; return; }
+      const n=_prgCloner(q, mapC, mapK);
+      n.ordre=prog.length; prog.push(n); titres.add(t);
+      bilan.ajoutees++; bilan.parScope[sc]=(bilan.parScope[sc]||0)+1;
+      const inc=new Set();
+      _prgPourIds(n,'comps',a=>a.forEach(i=>{ if(!connues[i]) inc.add('c'+i); }));
+      _prgPourIds(n,'conns',a=>a.forEach(i=>{ if(!connuesK[i]) inc.add('k'+i); }));
+      bilan.inconnues+=inc.size;
+    });
+  });
+  if(bilan.ajoutees){ if(typeof invalidateLayoutCache==='function') invalidateLayoutCache(); saveS(); }
+  return bilan;
+}
+/** Bouton « 📥 Importer » : choix du fichier, des séquences et du scope d'arrivée. */
+function _prgImporter(scopeCourant, apres){
+  const inp=document.createElement('input'); inp.type='file'; inp.accept='.json,application/json';
+  inp.onchange=()=>{
+    const f=inp.files && inp.files[0]; if(!f) return;
+    const r=new FileReader();
+    r.onload=()=>{
+      let lu; try{ lu=_prgLireFichier(String(r.result||'')); }catch(e){ showModal('📥 Importer des séquences', e.message, null, true); return; }
+      const scs=_prgScopes();
+      if(!scs.length){ showModal('📥 Importer des séquences', 'Aucun niveau actif : activez d’abord un niveau dans Réglages › Structure des classes.', null, true); return; }
+      const matIci=matiereLabel(getMatierePrincipale());
+      const avert=(lu.matiere && lu.matiere!==matIci) ? ' Attention : ce fichier vient d’une progression de '+lu.matiere+' et votre matière principale est '+matIci+' : certaines compétences peuvent ne pas être reconnues.' : '';
+      showModal('📥 Importer des séquences',
+        'Cochez les séquences à importer et choisissez où les ranger. Elles sont ajoutées à la fin, sans toucher à vos séquences actuelles.'+avert,
+        ()=>{
+          const choix=_prgCoches(box), cibles={};
+          box.querySelectorAll('select[data-cible]').forEach(s=>{ cibles[s.dataset.cible]=s.value; });
+          const n=Object.values(choix).reduce((a,l)=>a+l.length,0);
+          if(!n){ showModalLater('Import des séquences', 'Aucune séquence cochée : rien n’a été importé.', null, true); return; }
+          const bilan=_prgAppliquerImport(lu, choix, cibles, !!(dbl && dbl.checked));
+          if(typeof apres==='function') apres(bilan);
+          const lignes=[];
+          lignes.push(bilan.ajoutees ? (bilan.ajoutees+' séquence'+(bilan.ajoutees>1?'s importées':' importée')+' : '+Object.keys(bilan.parScope).map(sc=>bilan.parScope[sc]+' en '+_prgScopeLibelle(sc)).join(', ')+'.') : 'Aucune séquence importée.');
+          if(bilan.passees) lignes.push(bilan.passees+' séquence'+(bilan.passees>1?'s déjà présentes (même titre) ont été passées':' déjà présente (même titre) a été passée')+'.');
+          if(bilan.inconnues) lignes.push(bilan.inconnues+' compétence'+(bilan.inconnues>1?'s ou connaissances ne sont pas reconnues':' ou connaissance n’est pas reconnue')+' ici (référentiel ou matière différents) : elles restent dans les séquences mais ne s’affichent pas tant que le référentiel n’est pas installé.');
+          showModalLater('📥 Import terminé', lignes.map(escapeHtml).join('<br><br>'), null, true, true);
+        }, false);
+      const mok=document.getElementById('mok'); if(mok) mok.textContent='Importer';
+      const box=_prgListeACocher(lu.scopes.map(b=>{
+        const lig=document.createElement('div'); lig.style.cssText='display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0 0 22px';
+        lig.appendChild(document.createTextNode('Ranger dans :'));
+        const sel=document.createElement('select'); sel.dataset.cible=b.cle; sel.className='progmk-sel'; sel.style.cssText='font-size:12px;padding:2px 6px';
+        const def=_prgCibleParDefaut(b, scs, scopeCourant);
+        scs.forEach(sc=>{ const o=document.createElement('option'); o.value=sc; o.textContent=_prgScopeLibelle(sc); if(sc===def) o.selected=true; sel.appendChild(o); });
+        lig.appendChild(sel);
+        return { cle:b.cle, titre:b.libelle, seqs:b.sequences.map((q,i)=>Object.assign(_prgResumeSeq(q), {id:String(i)})), coche:true, extra:lig };
+      }));
+      const opt=document.createElement('label'); opt.style.cssText='display:flex;align-items:center;gap:6px;font-size:12px;margin-top:8px;cursor:pointer;text-align:left';
+      const dbl=document.createElement('input'); dbl.type='checkbox'; dbl.checked=true; dbl.id='prg-imp-doublons';
+      opt.appendChild(dbl); opt.appendChild(document.createTextNode('Passer les séquences dont le titre existe déjà à cet endroit'));
+      document.getElementById('modal-extra').appendChild(opt);
+    };
+    r.readAsText(f);
+  };
+  inp.click();
+}
+
 function progMkGetCompMap(lv){ const m={}; getRefItems(lv, getMatierePrincipale()).forEach(it=>m[it.id]=it); return m; } // V035-V11.2.4 (v-b1) — progression mono-matière : résolue sur la principale
 function progMkGetConnMap(lv){ const m={}; getRefKnowledges(lv, getMatierePrincipale()).forEach(it=>m[it.id]=it); return m; } // V035-V11.2.4 (v-b1)
 function progMkSeqCompleteness(seq){
@@ -61828,6 +62101,8 @@ function renderProgConstructionMock(){
   <div class="progmk-group grow"><label>Recherche</label><input class="progmk-inp" id="progmk-search" placeholder="Titre, mot-clé, compétence…"></div>
   <div class="progmk-group"><label>Filtre</label><select class="progmk-sel" id="progmk-filter"><option value="all">Toutes</option><option value="todo">À compléter</option><option value="done">Complètes</option></select></div>
   <button class="bs" id="progmk-export-docx" style="padding:10px 14px" title="Exporter cette séquence en fiche pédagogique DOCX">📄 Export DOCX</button>
+  <button class="bs" id="progmk-export-json" style="padding:10px 14px" title="Exporter des séquences dans un fichier, pour un autre établissement ou un collègue">📤 Exporter</button>
+  <button class="bs" id="progmk-import-json" style="padding:10px 14px" title="Importer des séquences depuis un fichier exporté">📥 Importer</button>
   <button class="bp" id="progmk-add-seq" style="padding:10px 16px">＋ Séquence</button>
   <button class="bs" id="progmk-cnc-toggle" style="padding:10px 14px;font-size:12px" title="Masquer ou afficher les blocs Compétences et Connaissances pour libérer de l'espace">${pane._cncCollapsed?'👁 Afficher C&amp;C':'🙈 Masquer C&amp;C'}</button>`;
   const lvSel=toolbar.querySelector('#progmk-lv-sel');
@@ -61859,6 +62134,9 @@ function renderProgConstructionMock(){
     if(!curSeq){ alert('Sélectionnez d\'abord une séquence dans la sidebar.'); return; }
     exportSequenceDocx(curSeq, _refLv);
   };
+  // V11.18.0 — Import / export de séquences (fichier JSON), voir _prgExporter / _prgImporter
+  toolbar.querySelector('#progmk-export-json').onclick=()=>_prgExporter(lv);
+  toolbar.querySelector('#progmk-import-json').onclick=()=>_prgImporter(lv, ()=>renderProgConstructionMock());
   const filterSel=toolbar.querySelector('#progmk-filter'); filterSel.value=pane._filter||'all'; filterSel.onchange=()=>{ pane._filter=filterSel.value; renderProgConstructionMock(); };
   const searchInp=toolbar.querySelector('#progmk-search'); searchInp.value=pane._search||''; searchInp.oninput=()=>{ pane._search=searchInp.value; renderProgConstructionMock(); };
   // S27 patch 22 — Toggle Masquer/Afficher C&C global
