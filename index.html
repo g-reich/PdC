@@ -4974,7 +4974,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.14.0';
+const APP_VERSION = 'v11.15.0';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -13668,7 +13668,7 @@ function _buildPlanTempSnapshot(){
       snap.geometrie={
         rows:ld.rows||0,
         cols:ld.cols||0,
-        seats:(ld.seats||[]).map(p=>({row:(p&&p.row)||0, col:(p&&p.col)||0})),
+        seats:(ld.seats||[]).map(p=>{ const o={row:(p&&p.row)||0, col:(p&&p.col)||0}; if(p&&p.eq) o.eq=p.eq; return o; }),   // V11.15.0 — îlot conservé
         boardPosition:ld.boardPosition||null,
         rowGaps:Array.isArray(ld.rowGaps)?[...ld.rowGaps]:null,
         label:(c.layoutLabels&&c.layoutLabels[layout])||layout
@@ -50614,6 +50614,8 @@ function renderCustomLayout(area, layoutData){
     seat.style.borderBottomRightRadius = (hasDown || hasRight) ? '0' : RAD;
     // V029-v181.9.5 — Appliquer la colorisation F/G (oubli en Vague 2).
     _applyGenderColor(seat, uid);
+    // V11.15.0 — îlot d'un plan personnalisé : liseré intérieur de sa couleur
+    if(pos.eq){ seat.style.boxShadow='inset 0 0 0 3px '+_ilotCouleur(pos.eq); seat.dataset.eq=pos.eq; }
     area.appendChild(seat);
   }
 
@@ -52825,6 +52827,53 @@ function _rpcIsFront(ld, idx, depth){
   if(bp==='top') return pa.row < depth;
   return pa.row >= R - depth;
 }
+/** V11.15.0 — Remplit les îlots d'un plan personnalisé avec les élèves restants.
+ *  Pour la k-ième place libre d'un îlot : groupe voulu (îlots mixtes : Gr1, Gr2
+ *  en alternance ; homogènes : le groupe le plus fourni, pour tout l'îlot) et
+ *  sexe voulu (F, M, M, F… si mixité F/G). On prend le premier élève qui répond
+ *  aux deux, sinon au groupe, sinon au sexe, sinon n'importe lequel.
+ *  Modifie seats / assignedSlots ; ne touche pas aux places déjà prises. */
+/** V11.15.0 — Plan personnalisé affiché pour la classe courante, ou null. */
+function _planPersoCourant(){
+  try{
+    if(!(S.reglages && S.reglages.pdcUniversel) || layout==='classic' || layout==='ilots') return null;
+    if(typeof _s2Est==='function' && _s2Est(layout)) return null;
+    const c=S.cl[curCls]; return (c && c.layouts && c.layouts[layout]) || null;
+  }catch(e){ return null; }
+}
+function _rpcRemplirIlots(ld, seats, assignedSlots, remaining, interdits, mixOptions, shuffle){
+  const grp2 = (mixOptions.grpMixIlots || mixOptions.grpHomoIlots) ? _rpGet2Groupes() : null;
+  const wantFG = !!mixOptions.fgMixTables;
+  const pool = shuffle(remaining.filter(u => !seats.includes(u)));
+  const grpDe = u => grp2 ? _rpGroupOf(u, grp2) : null;
+  const sexeDe = u => (typeof _rpGetSexe==='function') ? _rpGetSexe(u) : null;
+  const prendre = (g, sx) => {
+    const tests=[u=>(!g||grpDe(u)===g)&&(!sx||sexeDe(u)===sx), u=>!g||grpDe(u)===g, u=>!sx||sexeDe(u)===sx, ()=>true];
+    for(const t of tests){ const i=pool.findIndex(t); if(i>=0) return pool.splice(i,1)[0]; }
+    return null;
+  };
+  const ilots = _ilotsDuPlan(ld);
+  const ordre = shuffle(Object.keys(ilots));
+  const SEXES=['F','M','M','F'];
+  ordre.forEach(eq => {
+    const libres = ilots[eq].filter(s => !seats[s] && !assignedSlots.has(s) && !interdits.has(s));
+    let gHomo = null;
+    if(grp2 && mixOptions.grpHomoIlots){
+      const n1=pool.filter(u=>grpDe(u)==='g1').length, n2=pool.filter(u=>grpDe(u)==='g2').length;
+      gHomo = (n1||n2) ? (n1>=n2 ? 'g1' : 'g2') : null;
+    }
+    const debut = Math.random()<0.5 ? 0 : 1;
+    libres.forEach((s,k) => {
+      if(!pool.length) return;
+      let g=null;
+      if(grp2 && mixOptions.grpMixIlots) g = ((k+debut)%2===0) ? 'g1' : 'g2';
+      else if(gHomo) g = gHomo;
+      const sx = wantFG ? SEXES[k%4] : null;
+      const u = prendre(g, sx);
+      if(u){ seats[s]=u; assignedSlots.add(s); }
+    });
+  });
+}
 function _rpcGetAdjacentPairs(ld){
   const out=[];
   const n=(ld.seats||[]).length;
@@ -53198,6 +53247,12 @@ function _askRandomMixOptionsThenContinue(con){
       '◯ Îlots homogènes Gr1 / Gr2',
       'Îlots remplis avec un seul groupe. Le dernier îlot peut être mixte si les effectifs ne sont pas multiples de 4.',
       reasonGr);
+  } else if(typeof _planPersoCourant==='function' && _planPersoCourant() && !_planAIlots(_planPersoCourant())){
+    // V11.15.0 — plan personnalisé sans îlot : les options de groupes ne peuvent rien faire
+    const note=document.createElement('div');
+    note.style.cssText='font-size:11px;color:var(--tx3);font-style:italic;padding:6px 12px;background:var(--sur2);border-radius:var(--r1);margin-top:4px';
+    note.textContent='ℹ️ Pour répartir les groupes par îlot, formez des îlots dans l’éditeur de ce plan (🎨 Former des îlots).';
+    extra.appendChild(note);
   } else {
     // Mode îlots
     const reason = hasGroupes ? null : 'Cette classe n\'a pas exactement 2 groupes définis (Emploi du temps → Rattachements EDT)';
@@ -53708,7 +53763,15 @@ function _doRandomPlaceCustom(cls, ld, con, separerSpacing, mixOptions){
       _rpcGetAdjacents4(ld, pos).forEach(p => forbiddenByIsoler.add(p));
     }
 
-    if(wantFG && remaining.length){
+    // V11.15.0 — plan avec îlots + option de groupes ou de mixité F/G : on remplit
+    // îlot par îlot (mixte ou homogène Gr1/Gr2, F/G alternés), puis le reste.
+    const _avecIlots = _planAIlots(ld) && (wantFG || mixOptions.grpMixIlots || mixOptions.grpHomoIlots);
+    if(_avecIlots && remaining.length){
+      _rpcRemplirIlots(ld, seats, assignedSlots, remaining, forbiddenByIsoler, mixOptions, shuffle);
+      const reste = remaining.filter(id => !seats.includes(id));
+      const libres = shuffle(avail.filter(s => !seats[s] && !assignedSlots.has(s) && !forbiddenByIsoler.has(s)));
+      reste.forEach((uid,i) => { if(i<libres.length){ seats[libres[i]]=uid; assignedSlots.add(libres[i]); } });
+    } else if(wantFG && remaining.length){
       const remF = shuffle(remaining.filter(u => _rpGetSexe(u)==='F'));
       const remM = shuffle(remaining.filter(u => _rpGetSexe(u)==='M'));
       const remX = shuffle(remaining.filter(u => _rpGetSexe(u)===null));
@@ -54495,7 +54558,7 @@ function _layoutLibraryUpsert(ld, label){
     label: (label||'').trim() || 'Layout personnalisé',
     icon: '🧱',
     rows: ld.rows, cols: ld.cols,
-    seats: (ld.seats||[]).map(s=>({row:s.row,col:s.col})),
+    seats: (ld.seats||[]).map(s=>_seatCopie(s)),   // V11.15.0
     boardPosition: (ld.boardPosition==='top')?'top':'bottom',
     rowGaps: Array.isArray(ld.rowGaps) ? ld.rowGaps.slice() : [],
     savedAt: Date.now()
@@ -54650,6 +54713,77 @@ function toggleBoardPosition(){
 // ============================================================================
 let _layoutEditor=null;
 
+/* ═══ V11.15.0 — ÎLOTS DANS LES PLANS PERSONNALISÉS ═══════════════════════════
+   Une place d'un plan dessiné peut appartenir à un îlot : propriété facultative
+   seat.eq = 'EQ1'…'EQ12' (les places sans îlot n'ont pas la propriété ; les plans
+   existants restent donc identiques). Couleurs EQ1-EQ7 = celles du plan Îlots de
+   base (IC), puis 5 couleurs supplémentaires. Les îlots servent :
+   - à l'affichage (liseré de couleur sur la place) ;
+   - au placement aléatoire : îlots mixtes ou homogènes Gr1/Gr2, mixité F/G
+     par îlot (_rpcRemplirIlots). Les autres contraintes ne changent pas.
+   ════════════════════════════════════════════════════════════════════════ */
+const ILOTS_MAX=12;
+const ILOT_COUL_SUPPL={EQ8:'#0E9F9A', EQ9:'#E8772E', EQ10:'#D6408B', EQ11:'#8B5A2B', EQ12:'#1E3A5F'};
+function _ilotCouleur(eq){ return (IC[eq] && IC[eq].bg) || ILOT_COUL_SUPPL[eq] || '#64748B'; }
+function _ilotTexte(eq){ return (IC[eq] && IC[eq].tx) || '#fff'; }
+function _ilotNum(eq){ return parseInt(String(eq||'').replace(/^EQ/,''),10)||0; }
+/** Copie d'une place {row, col[, eq]}. */
+function _seatCopie(p){ const o={row:p.row, col:p.col}; if(p && p.eq) o.eq=p.eq; return o; }
+/** Îlots d'un plan : {EQ1:[indices de places], …} dans l'ordre des numéros. */
+function _ilotsDuPlan(ld){
+  const out={};
+  ((ld && ld.seats)||[]).forEach((p,i)=>{ if(p && p.eq){ (out[p.eq]=out[p.eq]||[]).push(i); } });
+  const tri={}; Object.keys(out).sort((a,b)=>_ilotNum(a)-_ilotNum(b)).forEach(k=>{ tri[k]=out[k]; });
+  return tri;
+}
+function _planAIlots(ld){ return Object.keys(_ilotsDuPlan(ld)).length>0; }
+/** Îlots automatiques : chaque groupe de places qui se touchent (côte à côte, ou
+ *  l'une derrière l'autre sans couloir) devient un îlot. Les places isolées
+ *  restent sans îlot. Renvoie le nombre d'îlots créés. */
+function _ilotsAuto(ed){
+  const n=ed.seats.length, vu=new Array(n).fill(false); let k=0;
+  ed.seats.forEach(s=>{ delete s.eq; });
+  for(let i=0;i<n;i++){
+    if(vu[i]) continue;
+    const comp=[], pile=[i]; vu[i]=true;
+    while(pile.length){ const a=pile.pop(); comp.push(a);
+      for(let b=0;b<n;b++){ if(!vu[b] && _rpcAdjacent4(ed, a, b)){ vu[b]=true; pile.push(b); } } }
+    if(comp.length<2) continue;
+    if(k>=ILOTS_MAX) break;
+    k++; comp.forEach(j=>{ ed.seats[j].eq='EQ'+k; });
+  }
+  return k;
+}
+/** Barre « îlots » de l'éditeur : mode, îlot courant, îlots automatiques. */
+function _layoutEditorIlotsBarre(){
+  const ed=_layoutEditor; const bar=document.getElementById('lay-ed-ilots'); if(!ed || !bar) return;
+  bar.innerHTML='';
+  if(!ed.mode) ed.mode='places';
+  if(!ed.ilotCourant) ed.ilotCourant='EQ1';
+  const bouton=(txt, actif, fn, titre, coul)=>{ const b=document.createElement('button'); b.type='button'; b.textContent=txt; if(titre) b.title=titre;
+    b.style.cssText='padding:4px 10px;border-radius:7px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid '+(coul||'#111418')+';background:'+(actif?(coul||'#111418'):'#fff')+';color:'+(actif?'#fff':(coul||'#111418'));
+    b.onclick=fn; bar.appendChild(b); return b; };
+  const lib=document.createElement('span'); lib.className='lay-ed-tblb'; lib.textContent='Clic sur la grille'; bar.appendChild(lib);
+  bouton('🪑 Ajouter / retirer des places', ed.mode==='places', ()=>{ ed.mode='places'; _layoutEditorRender(); });
+  bouton('🎨 Former des îlots', ed.mode==='ilots', ()=>{ ed.mode='ilots'; _layoutEditorRender(); });
+  if(ed.mode!=='ilots') return;
+  const sep=document.createElement('span'); sep.style.cssText='width:100%;height:0'; bar.appendChild(sep);
+  const util=_ilotsDuPlan(ed);
+  const nb=Math.min(ILOTS_MAX, Math.max(Object.keys(util).reduce((m,k)=>Math.max(m,_ilotNum(k)),0)+1, _ilotNum(ed.ilotCourant), 1));
+  for(let i=1;i<=nb;i++){ const eq='EQ'+i;
+    bouton('Îlot '+i+(util[eq]?' ('+util[eq].length+')':''), ed.ilotCourant===eq, ()=>{ ed.ilotCourant=eq; _layoutEditorRender(); }, 'Cliquer ensuite sur les places de cet îlot', _ilotCouleur(eq)); }
+  bouton('Sans îlot', ed.ilotCourant==='', ()=>{ ed.ilotCourant=''; _layoutEditorRender(); }, 'Cliquer sur une place pour la retirer de son îlot', '#64748B');
+  bouton('✨ Îlots automatiques', false, ()=>{
+    if(Object.keys(util).length && !confirm('Remplacer les îlots actuels par des îlots formés automatiquement (places qui se touchent) ?')) return;
+    const k=_ilotsAuto(ed); ed.ilotCourant='EQ1'; _layoutEditorRender();
+    if(typeof showDropToast==='function') showDropToast(k ? '🎨 '+k+' îlot'+(k>1?'s':'')+' formé'+(k>1?'s':'') : 'Aucun groupe de places qui se touchent');
+  }, 'Chaque groupe de places qui se touchent devient un îlot');
+  if(Object.keys(util).length) bouton('Effacer les îlots', false, ()=>{ ed.seats.forEach(s=>{ delete s.eq; }); _layoutEditorRender(); });
+  const aide=document.createElement('div'); aide.style.cssText='width:100%;font-size:11px;color:var(--tx3)';
+  aide.textContent='Choisissez un îlot, puis cliquez sur ses places. Un nouveau clic sur une place de l’îlot choisi la retire de l’îlot.';
+  bar.appendChild(aide);
+}
+
 function openLayoutEditor(layoutId){
   if(!curCls || !S.cl[curCls]){
     showModal('Aucune classe sélectionnée','Choisissez d\'abord une classe.',null,true);
@@ -54667,7 +54801,7 @@ function openLayoutEditor(layoutId){
     // V029-v181.9.2 — rowGaps initial : tous les gaps actifs (= 6 rangs → [0..4]).
     const defRows=6;
     const defGaps=[]; for(let i=0; i<defRows-1; i++) defGaps.push(i);
-    _layoutEditor={ layoutId:'custom'+n, label:'', rows:defRows, cols:8, seats:[], students:[], boardPosition:'bottom', rowGaps:defGaps, isNew:true };
+    _layoutEditor={ layoutId:'custom'+n, label:'', rows:defRows, cols:8, seats:[], students:[], boardPosition:'bottom', rowGaps:defGaps, isNew:true, mode:'places', ilotCourant:'EQ1' };
   } else {
     const ld=cls.layouts[layoutId];
     _layoutEditor={
@@ -54675,7 +54809,7 @@ function openLayoutEditor(layoutId){
       label: (cls.layoutLabels && cls.layoutLabels[layoutId]) || ld.label || '',
       rows: ld.rows|0,
       cols: ld.cols|0,
-      seats: ld.seats.map(s=>({row:s.row,col:s.col})),
+      seats: ld.seats.map(s=>_seatCopie(s)),   // V11.15.0 — garde l'îlot (eq)
       students: Array.isArray(ld.students)?ld.students.slice():Array(ld.seats.length).fill(null),
       boardPosition: _getBoardPosition(ld),
       rowGaps: _getRowGaps(ld),
@@ -54793,6 +54927,11 @@ function _layoutEditorBuildModal(){
     if(libGal) wrap.appendChild(libGal);
     wrap.appendChild(_buildStartersGallery(ed));
   }
+
+  // V11.15.0 — barre des îlots (mode de clic + îlot courant)
+  const ilotsBar=document.createElement('div'); ilotsBar.id='lay-ed-ilots';
+  ilotsBar.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 8px';
+  wrap.appendChild(ilotsBar);
 
   const gridWrap=document.createElement('div');
   gridWrap.className='lay-ed-grid-wrap';
@@ -54958,7 +55097,7 @@ function _loadStarterIntoEditor(starter){
   }
   ed.rows = starter.rows;
   ed.cols = starter.cols;
-  ed.seats = starter.seats.map(p=>({row:p.row, col:p.col}));
+  ed.seats = starter.seats.map(p=>_seatCopie(p));   // V11.15.0 — îlots d'un plan de la bibliothèque
   ed.students = Array(starter.seats.length).fill(null);
   // V035-V11.3.20 — Reprendre aussi position du tableau + couloirs du modèle chargé.
   // Jusqu'ici seuls seats/rows/cols étaient copiés : sans effet visible pour les 4
@@ -54977,6 +55116,7 @@ function _layoutEditorRender(){
   const ed=_layoutEditor; if(!ed) return;
   const grid=document.getElementById('lay-ed-grid');
   if(!grid) return;
+  try{ _layoutEditorIlotsBarre(); }catch(e){ console.warn('[îlots]', e); }   // V11.15.0
   grid.innerHTML='';
   // V029-v181.9.2 — Nouveau layout : flex column avec alternance "rangée de sièges"
   // / "interligne (bouton + ligne)". L'ancien gridTemplateRows/Columns sur #lay-ed-grid
@@ -55008,11 +55148,23 @@ function _layoutEditorRender(){
       cell.className='lay-ed-cell';
       const key=r+'|'+c;
       const seatIdx=seatMap.get(key);
-      if(seatIdx!==undefined){
+      if(seatIdx!==undefined && ed.mode==='ilots'){
+        // V11.15.0 — mode îlots : clic = rattacher la place à l'îlot courant
+        const st=ed.seats[seatIdx]; const eq=st.eq||'';
+        cell.classList.add('has-seat');
+        cell.textContent=eq ? String(_ilotNum(eq)) : '·';
+        if(eq){ cell.style.background=_ilotCouleur(eq); cell.style.borderColor=_ilotCouleur(eq); cell.style.color=_ilotTexte(eq); }
+        cell.title=eq ? 'Îlot '+_ilotNum(eq)+' — cliquer pour changer' : 'Sans îlot — cliquer pour l’ajouter à l’îlot choisi';
+        cell.onclick=()=>{
+          if(!ed.ilotCourant || st.eq===ed.ilotCourant) delete st.eq; else st.eq=ed.ilotCourant;
+          _layoutEditorRender();
+        };
+      } else if(seatIdx!==undefined){
         cell.classList.add('has-seat');
         const hasStudent=!!ed.students[seatIdx];
         if(hasStudent) cell.classList.add('has-student');
         cell.textContent=String(seatIdx+1);
+        if(ed.seats[seatIdx].eq){ cell.style.boxShadow='inset 0 0 0 3px '+_ilotCouleur(ed.seats[seatIdx].eq); }   // V11.15.0
         cell.title = hasStudent
           ? 'Siège #'+(seatIdx+1)+' — occupé par '+getSeatLabel(ed.students[seatIdx])+'. Cliquer pour retirer.'
           : 'Siège #'+(seatIdx+1)+' — cliquer pour retirer.';
@@ -55025,6 +55177,8 @@ function _layoutEditorRender(){
           ed.students.splice(seatIdx,1);
           _layoutEditorRender();
         };
+      } else if(ed.mode==='ilots'){
+        cell.style.cursor='default'; cell.title='Passez en mode « Ajouter / retirer des places » pour ajouter un siège';   // V11.15.0
       } else {
         cell.title='Cliquer pour ajouter un siège';
         cell.onclick=()=>{
@@ -55096,7 +55250,7 @@ function _layoutEditorSave(){
   const ld={
     rows: ed.rows,
     cols: ed.cols,
-    seats: ed.seats.map(s=>({row:s.row,col:s.col})),
+    seats: ed.seats.map(s=>_seatCopie(s)),   // V11.15.0 — garde l'îlot (eq)
     students: ed.students.slice(),
     icon: '🧱',
     label: ed.label.trim() || ('Layout '+ed.layoutId.replace(/^custom/,'')),
