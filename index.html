@@ -4997,7 +4997,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.74';
+const APP_VERSION = 'v11.6.75';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -25523,7 +25523,7 @@ function renderParamsStockage(){
         : !(S.reglages && S.reglages.dropboxTestMode === false);
       const hasExplicitPref = !!(S.reglages && typeof S.reglages.dropboxTestMode === 'boolean');
       const host = (window.location && window.location.hostname) || '?';
-      const isProdHost = (host === 'planclasse.github.io');
+      const isProdHost = (host === 'planclasse.github.io' || host === 'planclass.forge.apps.education.fr'); // V11.6.75 — La Forge
       const lbl=document.createElement('label');
       lbl.style.cssText='display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;color:#92400E';
       const cb=document.createElement('input');
@@ -86614,7 +86614,7 @@ function analyseCopy(){
   // V020-v180 — Bascule "Mode test" → ancienne clé pour tests sereins
   // sur le repo de dev ; clé de prod pour les utilisateurs finaux.
   // V020-v180.1 — Le défaut dépend désormais du hostname d'hébergement :
-  //   - planclasse.github.io  → version d'usage → défaut PROD
+  //   - planclasse.github.io et planclass.forge.apps.education.fr (V11.6.75) → version d'usage → défaut PROD
   //   - tout le reste (dev, sandbox local) → défaut TEST
   // L'utilisateur peut toujours basculer manuellement dans Paramètres ;
   // sa préférence S.reglages.dropboxTestMode prime sur le défaut.
@@ -86627,7 +86627,7 @@ function analyseCopy(){
   function _isDefaultTestModeForHostname(){
     const host = (typeof window!=='undefined' && window.location && window.location.hostname) || '';
     // Hostname d'usage prod → défaut PROD
-    if(host === 'planclasse.github.io') return false;
+    if(host === 'planclasse.github.io' || host === 'planclass.forge.apps.education.fr') return false; // V11.6.75 — La Forge
     // Tout le reste (dev, local, autre) → défaut TEST par sécurité
     return true;
   }
