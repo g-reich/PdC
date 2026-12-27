@@ -244,6 +244,37 @@ body.th-noel-plan #cls-area.flipped .layout-board::after{transform:translateX(-5
 .maj-ap{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
 .maj-ap-b{font-size:12px;padding:5px 10px}
 .maj-ap-s{font-size:11.5px;color:var(--tx2)}
+/* V11.6.68 — « Signaler, proposer » */
+.sig{display:flex;flex-direction:column;gap:12px;text-align:left;position:relative}
+.sig-att{position:absolute;inset:-6px;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--sur);opacity:.96;font-size:15px;font-weight:600;color:var(--tx)}
+.sig-sab{font-size:46px;line-height:1;animation:sigSab 1.8s ease-in-out infinite}
+@keyframes sigSab{0%,35%{transform:rotate(0)}65%,100%{transform:rotate(180deg)}}
+@media (prefers-reduced-motion:reduce){.sig-sab{animation:none}}
+.sig-res{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;font-size:13.5px;line-height:1.5;color:var(--tx)}
+.sig-res>:nth-child(odd){color:var(--tx2)}
+.sig-res .sig-txt{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow-y:auto;background:var(--bg);border:1px solid var(--brd);border-radius:var(--r2);padding:8px 10px}
+.sig-fin{cursor:pointer}
+.sig-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sig-type{min-height:42px;border-radius:var(--r2);border:1.5px solid var(--brd);background:var(--sur);color:var(--tx);font:600 13.5px 'DM Sans',sans-serif;cursor:pointer}
+.sig-type.act{border-color:var(--acc);background:var(--acc-l);color:var(--acc)}
+.sig-ch{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--tx)}
+.sig-ch select,.sig-ch textarea{border:1.5px solid var(--brd2);border-radius:var(--r2);background:var(--sur);color:var(--tx);font:14px/1.5 'DM Sans',sans-serif;box-sizing:border-box;width:100%}
+.sig-ch select,.sig-ch input{min-height:42px;padding:0 10px}
+.sig-ch input{border:1.5px solid var(--brd2);border-radius:var(--r2);background:var(--sur);color:var(--tx);font:14px/1.5 'DM Sans',sans-serif;box-sizing:border-box;width:100%}
+.sig-pg{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.sig-rg .sig-autre{margin-right:auto;border-color:transparent;padding:0 4px;text-decoration:underline;font-weight:500}
+.sig-ch textarea{height:120px;padding:9px 10px;resize:vertical}
+.sig-aide{font-size:12px;color:var(--tx2);margin-top:-6px}
+.sig-infos{display:flex;align-items:center;gap:9px;min-height:42px;padding:5px 11px;box-sizing:border-box;background:var(--bg);border:1px solid var(--brd);border-radius:var(--r2);font-size:12.5px;color:var(--tx);cursor:pointer}
+.sig-infos input{width:17px;height:17px;flex-shrink:0;accent-color:var(--acc)}
+.sig-msg{border-radius:var(--r2);padding:9px 11px;font-size:13px;font-weight:600;line-height:1.45}
+.sig-msg:empty{display:none}
+.sig-msg.ok{background:var(--acc-l);color:var(--acc)}
+.sig-msg.al{background:#FFFBEB;border:1px solid #FDE68A;color:#92400E}
+.sig-rg{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.sig-rg button{min-height:42px;padding:0 14px;font-size:13.5px;font-weight:600}
+.sig-msg .sig-rg{margin-top:9px}
+.sig-msg .bs{background:var(--sur);color:var(--tx)}
 .maj-encours{min-width:min(420px,calc(100vw - 20px));flex-direction:column;align-items:stretch;gap:6px;padding:10px 14px}
 .maj-barre{height:6px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden}
 .maj-barre-p{height:100%;width:0;background:#fff;border-radius:3px;transition:width .2s}
@@ -4977,7 +5008,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.18.3';
+const APP_VERSION = 'v11.18.4';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -7228,6 +7259,7 @@ function loadS(){
       }
       // V11.6.35 — évaluations tapées rattachées à tort à la finale (« /Eval CH1 Intermédiaire »).
       try{ if(typeof _sdcReparerEvalsFinales==='function') _sdcReparerEvalsFinales(parsed); }catch(err){ console.warn('Réparation évaluations :', err); }
+      try{ if(typeof _sdcSeparerEvals==='function') _sdcSeparerEvals(parsed); }catch(err){ console.warn('Séparation évaluations :', err); }   // V11.6.71
       // Migration: remove demo students (pattern "Xe_élvNN") from all classes
       LEVELS.forEach(lv=>{
         for(let i=1;i<=N_SUB;i++){
@@ -21715,6 +21747,14 @@ const _PAL_OUTILS_COURS = [
    sub:'Ouvre la page d’animations : base, EDT, plans, séance, évaluation…',
    kw:'aide animee animation tutoriel tuto video comment faire pas a pas apprendre prise en main',
    run:()=>{ openAideAnimee(); }},   // V11.6.21
+  {id:'act-secu-notes', icon:'🔒', label:'Copies des notes (sécurisation)',
+   sub:'Un fichier CSV horodaté par classe : dernière copie, nouvelle copie',
+   kw:'securiser securisation notes evaluations copie sauvegarde csv secours perdre retrouver',
+   run:()=>{ if(_ntsActif()) _ntsFenetre(); }},   // V11.6.73
+  {id:'act-signaler', icon:'💬', label:'Signaler un problème, proposer une idée',
+   sub:'Un message à l’auteur de PlanClasse, avec réponse par e-mail',
+   kw:'signaler signalement bug bogue erreur probleme panne besoin idee proposer proposition suggestion demande question contact contacter message aide ticket',
+   run:()=>{ openSignaler(); }},   // V11.6.68
   {id:'act-bilan-classe', icon:'📊', label:'Bilan de la classe',
    sub:'Cours effectués et à venir (jour par jour), progression, résultats, vie de classe — ou tapez le nom d’une classe (3E5)',
    kw:'bilan classe avancement cours restants effectues indicateurs resultats progression jusqu date periode trimestre semestre',
@@ -32688,7 +32728,7 @@ function _modalInstaller(mbg){
 function _modalReinit(){
   const mbg=document.getElementById('mbg'); if(!mbg) return;
   _modalInstaller(mbg);
-  delete mbg.dataset.clicExt;
+  delete mbg.dataset.clicExt; mbg.style.zIndex='';   // V11.6.68 — rang par défaut (cf. openSignaler)
   const f=mbg.querySelector('.modal-acts .bs'); if(f){ f.textContent='Annuler'; f.style.display=''; }
   const mok=document.getElementById('mok');
   if(mok){ mok.classList.remove('mok-suppr'); ['background','color','opacity','cursor'].forEach(k=>{ mok.style[k]=''; }); }
@@ -33780,6 +33820,7 @@ function _fdjGetEvalsARattraperGrouped(cls, slotKey){
   const lv = cls ? cls.replace(/[0-9]+$/, '') : '';
   const prog = (typeof getProgression === 'function') ? (getProgression(lv) || []) : [];
   Object.values(groups).forEach(g => {
+    const _tp=_evalPropreTitre(g.evalId); if(_tp){ g.titre=_tp; return; }   // V11.6.71
     if(!g.seqId || !g.evalId) return;
     const seq = prog.find(s => s && s.id === g.seqId);
     if(!seq) return;
@@ -35702,6 +35743,7 @@ function _sdcConstruireEntree(r, base, idBase){
     free.push(fi);
     lignes.push({src:'cours', kind:it.type, fiId:id});
   });
+  if(typeof _sdcDistinguerEvals==='function') _sdcDistinguerEvals(free, base.freeItems);   // V11.6.71
   const out={seances:(r&&r.seances||[]).map(s=>({seqId:s.seqId, seanId:s.seanId})),
           lignes, freeItems:garde.concat(free), isolatedOps:[], skippedOps:[]};
   if(r && Array.isArray(r.seqSeules) && r.seqSeules.length) out.seqSeules=r.seqSeules.slice();   // V11.4.27
@@ -36168,6 +36210,49 @@ function _sdcEvalDuLibelle(seq, label, inter){
     return String(b.id);
   }
   return fin ? String(fin.id) : String(evs[0].id);
+}
+/** V11.6.71 — Deux /Eval d'un même cours qui désignent la même évaluation du chapitre (ou aucune)
+ *  partageaient la clé slot|cls|seqId|evalId : cocher l'une cochait l'autre. La 1re garde la clé ;
+ *  les suivantes reçoivent un identifiant PROPRE AU COURS, tiré de leur texte (« p_… »). Pures. */
+function _evalEstPropre(id){ return String(id||'').indexOf('p_')===0; }
+function _evalIdPropre(label){ return 'p_'+(String(label||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)||'evaluation'); }
+/** `L` = freeItems du cours (modifiés sur place) ; `avant` = ceux d'avant la modification : une
+ *  évaluation déjà là garde son identifiant, même si l'ordre des lignes change. Renvoie les éléments changés. */
+function _sdcDistinguerEvals(L, avant){
+  const ev=(L||[]).filter(f=>f && f.type==='eval'), txt=(f)=>(f.seqId||'')+'|'+_evalIdPropre(f.label);
+  const anc={}; (avant||[]).forEach(f=>{ if(f && f.type==='eval' && !(txt(f) in anc)) anc[txt(f)]=f.evalId||''; });
+  const pris=new Set(), changes=[], cle=(f)=>(f.seqId||'')+'|'+(f.evalId||'');
+  const pose=(f,id)=>{ if((f.evalId||'')!==id){ changes.push({fi:f, de:f.evalId||''}); f.evalId=id; } };
+  const connus=ev.filter(f=>txt(f) in anc), neufs=ev.filter(f=>!(txt(f) in anc));
+  connus.forEach(f=>{ if(_evalEstPropre(anc[txt(f)])) pose(f, anc[txt(f)]); });
+  connus.concat(neufs).forEach(f=>{
+    if(pris.has(cle(f))){ const b=_evalIdPropre(f.label); let id=b, k=2; while(pris.has((f.seqId||'')+'|'+id)) id=b+'-'+(k++); pose(f, id); }
+    pris.add(cle(f));
+  });
+  return changes;
+}
+/** Texte tapé d'une évaluation propre à un cours ('' si inconnue). */
+function _evalPropreTitre(evalId){
+  if(!_evalEstPropre(evalId)) return '';
+  const M=(S && S.edtProgMapping)||{};
+  for(const k in M){ const f=(M[k] && Array.isArray(M[k].freeItems) ? M[k].freeItems : []).find(x=>x && x.type==='eval' && x.evalId===evalId); if(f && f.label) return String(f.label); }
+  return '';
+}
+/** Au chargement : sépare les évaluations déjà enregistrées avec la même clé. Une coche « faite »
+ *  (et ses rattrapages) est recopiée : rien ne se décoche. Idempotente. Agit sur `D`. */
+function _sdcSeparerEvals(D){
+  let n=0; if(!D || !D.edtProgMapping) return n;
+  Object.keys(D.edtProgMapping).forEach(k=>{
+    const e=D.edtProgMapping[k]; if(!e || !Array.isArray(e.freeItems)) return;
+    _sdcDistinguerEvals(e.freeItems, []).forEach(c=>{
+      n++; const p=String(k).split('|'), b=p[0]+'|'+(p[1]||'')+'|'+(c.fi.seqId||'')+'|', av=b+c.de, ap=b+c.fi.evalId;
+      const X=D.evalDecisions||{}, V=D.evalVerifs||{};
+      if(!X[av] || X[av].status!=='done' || X[ap]) return;
+      X[ap]=JSON.parse(JSON.stringify(X[av]));
+      Object.keys(V).forEach(q=>{ if(q.indexOf(av+'|')===0 && !V[ap+q.slice(av.length)]) V[ap+q.slice(av.length)]=JSON.parse(JSON.stringify(V[q])); });
+    });
+  });
+  return n;
 }
 /** V11.6.35 — Réparation au chargement : évaluations tapées dans « Saisir mes cours »
  *  rattachées d'office à la FINALE alors que leur texte désigne une autre évaluation
@@ -37158,7 +37243,7 @@ function _sdcCompleterEnregistre(cls, slotKey, texte, texteCours){
   if(!Array.isArray(e.freeItems)) e.freeItems=[];
   if(!Array.isArray(e.lignes)) e.lignes=[];
   const t0=Date.now().toString(36), base='sdc_'+String(slotKey+cls).replace(/[^A-Za-z0-9]/g,'')+'_c'+t0+'_';
-  const n={eval:0, doc:0, taf:0}, tafs=[];
+  const n={eval:0, doc:0, taf:0}, tafs=[], avantFi=e.freeItems.map(f=>Object.assign({}, f));   // V11.6.71
   C.items.forEach((it,i)=>{
     n[it.type]++;
     if(it.type==='taf'){ tafs.push(it.label); return; }
@@ -37168,6 +37253,7 @@ function _sdcCompleterEnregistre(cls, slotKey, texte, texteCours){
     if(it.seanBloc){ fi.seqBloc=it.seqBloc; fi.seanBloc=it.seanBloc; }
     e.freeItems.push(fi); e.lignes.push({src:'cours', kind:it.type, fiId:fi.id});
   });
+  _sdcDistinguerEvals(e.freeItems, avantFi);   // V11.6.71 — l'évaluation ajoutée ne partage pas la coche d'une autre
   S.edtProgMapping[key]=e;
   if(typeof invalidateLayoutCache==='function') try{ invalidateLayoutCache(cls); }catch(err){}
   if(!S.seanceContentDraft) S.seanceContentDraft={};
@@ -48102,6 +48188,7 @@ function findEvalFreeItemAt(slotKey, clsCode, seqId, evalId){
   for(let i=0;i<entry.freeItems.length;i++){
     const fi = entry.freeItems[i];
     if(!fi || fi.type!=='eval' || (fi.seqId||'')!==(seqId||'')) continue;   // V11.5.52 — sans chapitre : '' = undefined
+    if(/^p_/.test(evalId||'')!==/^p_/.test(fi.evalId||'')) continue;   // V11.6.71 — propre au cours : jamais par défaut
     // Match strict par evalId si dispo des 2 côtés
     if(evalId && fi.evalId){
       if(fi.evalId === evalId) return {fi, idx:i};
@@ -55766,13 +55853,272 @@ function _diagNode(){
   return det;
 }
 
+/* ══ V11.6.68 — « SIGNALER, PROPOSER » ══
+   Demande du 23/12 (maquette validée). Accès : Ctrl+K et À propos, rien dans ⋯ Plus.
+   V11.6.69 — envoi DIRECT par un relais (dev/relais, Cloudflare) qui crée un ticket
+   confidentiel sur La Forge ; seulement au clic sur Envoyer. En secours, ou au choix :
+   e-mail préparé, relu et envoyé par l'utilisateur depuis sa messagerie.
+   Aucune donnée de classe jointe ; un nom d'élève écrit dans le texte est repéré sur
+   place avant l'envoi. */
+const _SIG_TYPES=[
+  {id:'pb',   ic:'🐞', nom:'Problème', q:'Que se passe-t-il ?',          ex:'Ce que j’ai fait, ce qui s’est passé'},
+  {id:'idee', ic:'💡', nom:'Besoin',   q:'De quoi avez-vous besoin ?',   ex:'Ce que j’aimerais pouvoir faire'},
+  {id:'qu',   ic:'❓', nom:'Question', q:'Quelle est votre question ?',  ex:'Comment faire pour…'}
+];
+const _SIG_ECRANS=['Accueil','Plan de classe','Emploi du temps','Saisir mes cours','Séance','Cahier de texte','Évaluations','Progression','Suivi des élèves','Suivi des cahiers','Compétences','EBEP','Groupes','Impressions','Réunions','Espace prof','Sauvegardes et synchronisation','Paramètres','Autre'];
+// Mots courants qui sont aussi des prénoms : en minuscules, on ne les signale pas.
+const _SIG_HOMONYMES='rose pierre olive marine marin jade prune ange aime aimee desire desiree noel lune victoire juste constant constance iris ambre violette capucine avril cerise flore fleur colombe perle melodie harmonie esperance prudence grace blanche claire clair france romane romain lorraine reine celeste angelique modeste parfait soleil eden aurore clement clemence saison alma lilas anis cassis';
+// Mots de début de phrase ou de l'interface qui peuvent aussi être des noms de famille.
+const _SIG_COURANTS='les des une dans avec pour quand que qui elle ils elles mon mes son ses nos vos lui pas par sur sous mais donc car ben von van del dos plan classe cours page seance bouton bonjour merci depuis lors apres avant';
+let _sigBrouillon=null;
+const SIG_RELAIS='https://planclasse-tickets.nicolas-jeunehomme.workers.dev/';
+const SIG_EMAIL_CLE='planclasse_sig_email';   // sur l'appareil seulement (hors S : ni synchro, ni sauvegarde)
+
+/** Mot ramené en minuscules sans accents. Pure. */
+function _sigNorm(t){ return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+/** Adresse des tickets, reconstituée au clic (jamais en clair dans le fichier). Pure. */
+function _sigAdresse(){
+  return [['forge-apps','guichet','planclass-pdc-26844-issue-'].join('+'), ['phm','education','gouv','fr'].join('.')].join(String.fromCharCode(64));
+}
+/** Dictionnaire des élèves : {pre:Set, nom:Set, ini:{prénom:Set}}. Pure. */
+function _sigDico(studentData, nickNames){
+  const pre=new Set(), nom=new Set(), ini={};
+  const mots=(t)=>{ const b=_sigNorm(t).split(/[^a-z\-]+/).filter(Boolean), o=[]; b.forEach(m=>{ o.push(m); if(m.indexOf('-')>=0) o.push(...m.split('-')); }); return o.filter(m=>m.length>=3); };
+  Object.values(studentData||{}).forEach(e=>{
+    if(!e) return;
+    const p=(e.prenoms||[]), n=(e.noms||[]);
+    const i=n.map(x=>_sigNorm(x).charAt(0)).join('');
+    p.forEach(x=>mots(x).forEach(m=>{ pre.add(m); if(i){ (ini[m]=ini[m]||new Set()).add(i); } }));
+    n.forEach(x=>mots(x).forEach(m=>nom.add(m)));
+  });
+  Object.values(nickNames||{}).forEach(v=>{ if(typeof v==='string') mots(v).forEach(m=>pre.add(m)); });
+  return {pre, nom, ini};
+}
+/** Noms d'élèves repérés dans un texte : [{i, f, mot}] (voisins réunis). Pure.
+ *  Avec une majuscule : prénom ou nom. En minuscules : prénom d'au moins 4 lettres
+ *  qui n'est pas un mot courant. */
+function _sigNomsDans(texte, dico){
+  const t=String(texte||''), out=[]; if(!dico) return out;
+  const hom=new Set(_SIG_HOMONYMES.split(' ')), cour=new Set(_SIG_COURANTS.split(' '));
+  const re=/\p{L}[\p{L}\p{M}]*(?:-\p{L}[\p{L}\p{M}]*)*/gu; let m;
+  while((m=re.exec(t))){
+    const w=m[0], n=_sigNorm(w), maj=/^\p{Lu}/u.test(w), av=out[out.length-1];
+    const colle=!!av && /^[ \u00a0]+$/.test(t.slice(av.f, m.index));
+    const seg=n.split('-').filter(x=>x.length>=3);
+    const dans=(set)=>set.has(n) || (seg.length>1 && seg.every(x=>set.has(x)));
+    let oui=false;
+    if(!cour.has(n)) oui = maj ? (dans(dico.pre)||dans(dico.nom)) : (n.length>=4 && !hom.has(n) && dans(dico.pre));
+    if(!oui && colle && dans(dico.nom) && !cour.has(n)) oui=true;                       // « lucas dupont »
+    let f=m.index+w.length;
+    if(!oui && colle && /^\p{Lu}{1,3}$/u.test(w) && dico.ini[_sigNorm(av.mot.split(/\s+/)[0])] && dico.ini[_sigNorm(av.mot.split(/\s+/)[0])].has(n)){ oui=true; if(t.charAt(f)==='.') f++; }   // « Lucas D. »
+    if(!oui) continue;
+    if(colle){ av.f=f; av.mot=t.slice(av.i, f); } else out.push({i:m.index, f, mot:t.slice(m.index, f)});
+  }
+  return out;
+}
+/** Remplace les noms repérés par « un élève ». Pure. */
+function _sigAnonymiser(texte, noms){
+  let t=String(texte||'');
+  (noms||[]).slice().sort((a,b)=>b.i-a.i).forEach(x=>{
+    let av=t.slice(0, x.i); const debut=/(^|[.!?\n]\s*)$/.test(av);
+    if(/(^|[^\p{L}])de $/iu.test(av)) av=av.slice(0,-2)+'’'; else if(/(^|[^\p{L}])que $/iu.test(av)) av=av.slice(0,-2)+'’';
+    t=av+(debut?'Un élève':'un élève')+t.slice(x.f);
+  });
+  return t;
+}
+/** « Chrome 143, Windows » d'après l'identité du navigateur. Pure. */
+function _sigNavigateur(ua, tactile){
+  const u=String(ua||''), v=(r)=>{ const m=u.match(r); return m?m[1]:''; };
+  const nav=/Edg(?:A|iOS)?\/(\d+)/.test(u) ? 'Edge '+v(/Edg(?:A|iOS)?\/(\d+)/)
+    : /(?:Firefox|FxiOS)\/(\d+)/.test(u) ? 'Firefox '+v(/(?:Firefox|FxiOS)\/(\d+)/)
+    : /(?:Chrome|CriOS)\/(\d+)/.test(u) ? 'Chrome '+v(/(?:Chrome|CriOS)\/(\d+)/)
+    : /Version\/(\d+).*Safari/.test(u) ? 'Safari '+v(/Version\/(\d+)/) : 'Navigateur inconnu';
+  const os=/Windows/.test(u) ? 'Windows' : /Android/.test(u) ? 'Android' : /iPhone/.test(u) ? 'iPhone'
+    : (/iPad/.test(u) || (/Macintosh/.test(u) && tactile)) ? 'iPad' : /Macintosh/.test(u) ? 'Mac' : /CrOS/.test(u) ? 'ChromeOS' : /Linux/.test(u) ? 'Linux' : 'système inconnu';
+  return nav+', '+os;
+}
+/** Objet et texte du message. b={type,ecran,desc,infos}, inf={version,nav,aff}. Pure. */
+function _sigMessage(b, inf){
+  const ty=_SIG_TYPES.find(x=>x.id===(b||{}).type)||_SIG_TYPES[0];
+  const L=['- Type : '+ty.nom, '- Écran : '+b.ecran];
+  if(b.infos) L.push('- Version : '+inf.version, '- Navigateur : '+inf.nav, '- Affichage : '+inf.aff);
+  return {objet:'[PlanClasse '+inf.version+'] '+ty.nom+' : '+b.ecran, corps:String(b.desc||'').trim()+'\n\n'+L.join('\n')+'\n'};
+}
+/** Lien e-mail. Au-delà de 1 900 caractères (limite de Windows), corps court : le
+ *  texte entier est alors à coller. Pure. */
+function _sigLien(adresse, m){
+  const i=adresse.indexOf('@'), base='mailto:'+encodeURIComponent(adresse.slice(0,i))+'@'+adresse.slice(i+1)+'?subject='+encodeURIComponent(m.objet)+'&body=';
+  const corps=(t)=>encodeURIComponent(t.replace(/\r?\n/g,'\r\n'));
+  const href=base+corps(m.corps);
+  return href.length<=1900 ? {href, long:false} : {href:base+corps('Collez ici votre message (Ctrl+V).'), long:true};
+}
+/** Même règle que le relais. Pure. */
+function _sigEmailValide(e){ return /^[A-Za-z0-9][A-Za-z0-9._%+\-]*@[A-Za-z0-9](?:[A-Za-z0-9.\-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$/.test(String(e||'')) && String(e).length<=200; }
+/** Ce qui part au relais, et rien d'autre. Pure. */
+function _sigCharge(b, inf, email, duree, piege){
+  const o={type:b.type, ecran:b.ecran, desc:String(b.desc||'').trim(), email, duree, site:piege||''};
+  if(b.infos){ o.version=inf.version; o.nav=inf.nav; o.aff=inf.aff; }
+  return o;
+}
+/** Envoi au relais : {ok, ticket} ou {ok:false, erreur}. « ok » sans numéro de ticket = rien de créé. */
+async function _sigEnvoyer(charge){
+  if(navigator.onLine===false) return {ok:false, erreur:'Vous êtes hors ligne.'};
+  const ac=new AbortController(), tm=setTimeout(()=>ac.abort(), 40000);
+  try{
+    const r=await fetch(SIG_RELAIS, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(charge), signal:ac.signal, credentials:'omit', referrerPolicy:'origin'});
+    const j=await r.json();
+    return (j && j.ok && j.ticket) ? {ok:true, ticket:j.ticket} : {ok:false, erreur:(j && j.erreur) || 'Le message n’a pas été enregistré.'};
+  }catch(e){ return {ok:false, erreur:'Le service d’envoi ne répond pas.'}; }
+  finally{ clearTimeout(tm); }
+}
+/** Écran affiché derrière la fenêtre (le plus haut d'abord). */
+function _sigEcranCourant(){
+  const L=[['cdt-bg','Cahier de texte'],['imp-bg','Impressions'],['sdc-bg','Saisir mes cours'],['reu-page','Réunions'],['grt-page','Groupes'],['evl-page','Évaluations'],['cah-page','Suivi des cahiers'],['esp-page','Espace prof'],
+    ['params-page','Paramètres'],['analyse-page','Suivi des élèves'],['progression-page','Progression'],['suivi-page','Suivi des élèves'],['comps-page','Compétences'],['ebep-page','EBEP'],['edt-page','Emploi du temps'],['app','Plan de classe']];
+  for(const x of L){ const e=document.getElementById(x[0]); if(e && getComputedStyle(e).display!=='none') return x[1]; }
+  return 'Accueil';
+}
+function _sigInfos(){
+  let tactile=false; try{ tactile=(navigator.maxTouchPoints||0)>1; }catch(e){}
+  return {version:APP_VERSION, nav:_sigNavigateur(navigator.userAgent, tactile), aff:screen.width+' × '+screen.height+' (fenêtre '+window.innerWidth+' × '+window.innerHeight+')'};
+}
+function _sigBouton(){
+  const b=document.createElement('button'); b.type='button'; b.className='bs maj-ap-b sig-ouvrir'; b.textContent='💬 Signaler, proposer';
+  b.onclick=(e)=>{ e.stopPropagation(); openSignaler(); };
+  return b;
+}
+/** Copie un texte ; renvoie true si la copie a réussi. */
+async function _sigCopier(t){
+  try{ if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(t); return true; } }catch(e){}
+  const ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;left:-9999px;top:0'; document.body.appendChild(ta); ta.select();
+  let ok=false; try{ ok=document.execCommand('copy'); }catch(e){} ta.remove(); return ok;
+}
+/** V11.6.70 — résumé affiché après l'envoi. Fermeture : bouton, ou clic n'importe où. */
+function _sigResume(ch, ticket){
+  showModal('✅ Message envoyé', '', null, true);   // information : « Fermer » + clic extérieur
+  const mbg=document.getElementById('mbg'); if(mbg) mbg.style.zIndex='8900';
+  const modal=document.querySelector('#mbg .modal'); if(modal) modal.style.width='540px';
+  const ex=document.getElementById('modal-extra'); if(!ex) return;
+  const E=(cls,txt)=>{ const e=document.createElement('div'); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; };
+  const ty=_SIG_TYPES.find(x=>x.id===ch.type)||_SIG_TYPES[0], root=E('sig sig-fin'), g=E('sig-res');
+  const L=[['Numéro', String(ticket)], ['Type', ty.ic+' '+ty.nom], ['Écran', ch.ecran], ['Message', ch.desc, 'sig-txt'], ['Réponse à', ch.email]];
+  if(ch.version) L.push(['Joint', ch.version+' · '+ch.nav+' · '+ch.aff]);
+  L.forEach(x=>{ g.appendChild(E('',x[0])); g.appendChild(E(x[2]||'',x[1])); });
+  root.appendChild(g);
+  root.onclick=()=>{ let sel=''; try{ sel=String(window.getSelection()||''); }catch(e){} if(!sel) closeModal(); };   // sauf si on sélectionne du texte
+  ex.appendChild(root);
+}
+function openSignaler(){
+  const ecran=_sigEcranCourant();
+  showModal('💬 Signaler, proposer', '', null, false);
+  _modalEnjeu(); _modalSansPied();   // texte en cours : pas de fermeture au clic extérieur
+  { const g=document.getElementById('mbg'); if(g) g.style.zIndex='8900'; }   // au-dessus du Cahier de texte (600) ; rendu par _modalReinit
+  const modal=document.querySelector('#mbg .modal'); if(modal) modal.style.width='540px';
+  const ex=document.getElementById('modal-extra'); if(!ex) return;
+  const b=_sigBrouillon=_sigBrouillon||{type:'pb', ecran, desc:'', infos:true};
+  const inf=_sigInfos();
+  const E=(tag,cls,txt)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; };
+  const bouton=(cls,txt,fn)=>{ const x=E('button',cls,txt); x.type='button'; x.onclick=(e)=>{ e.stopPropagation(); fn(); }; return x; };
+  const root=E('div','sig'), ouvert=Date.now();
+
+  const types=E('div','sig-types'); types.setAttribute('role','group'); types.setAttribute('aria-label','Type de message');
+  const chQ=E('label','sig-ch'), q=E('span'), ta=E('textarea'); ta.id='sig-desc'; ta.maxLength=5000; ta.value=b.desc;
+  const majType=()=>{ types.textContent=''; _SIG_TYPES.forEach(t=>{
+      const x=bouton('sig-type'+(t.id===b.type?' act':''), t.ic+' '+t.nom, ()=>{ b.type=t.id; majType(); }); x.setAttribute('aria-pressed', String(t.id===b.type)); types.appendChild(x); });
+    const c=_SIG_TYPES.find(t=>t.id===b.type); q.textContent=c.q; ta.placeholder=c.ex; };
+  majType(); root.appendChild(types);
+
+  const chE=E('label','sig-ch'); chE.appendChild(E('span','','Écran concerné'));
+  const sel=E('select'); _SIG_ECRANS.forEach(n=>{ const o=E('option','',n); o.value=n; sel.appendChild(o); }); sel.value=b.ecran; sel.onchange=()=>{ b.ecran=sel.value; };
+  chE.appendChild(sel); root.appendChild(chE);
+
+  const msg=E('div','sig-msg'); msg.setAttribute('role','status');
+  const dire=(cls,txt)=>{ msg.className='sig-msg '+cls; msg.textContent=txt; };
+  chQ.appendChild(q); chQ.appendChild(ta); root.appendChild(chQ);
+  let laisses=new Set();   // noms que l'utilisateur dit ne pas être des élèves
+  ta.oninput=()=>{ b.desc=ta.value; dire('',''); };
+  root.appendChild(E('div','sig-aide','Ne citez aucun élève.'));
+
+  const li=E('label','sig-infos'), cb=E('input'); cb.type='checkbox'; cb.checked=b.infos; cb.onchange=()=>{ b.infos=cb.checked; };
+  // Adresse de réponse (mémorisée sur l'appareil) et champ piège pour les robots.
+  const chM=E('label','sig-ch'); chM.appendChild(E('span','','Votre e-mail, pour la réponse'));
+  const em=E('input'); em.type='email'; em.id='sig-email'; em.autocomplete='email'; em.maxLength=200; em.placeholder='prenom.nom@exemple.fr';
+  try{ em.value=b.email||localStorage.getItem(SIG_EMAIL_CLE)||''; }catch(e){}
+  em.oninput=()=>{ b.email=em.value; dire('',''); };
+  chM.appendChild(em); root.appendChild(chM);
+  const pg=E('div','sig-pg'); pg.setAttribute('aria-hidden','true'); const pi=E('input'); pi.type='text'; pi.name='site'; pi.tabIndex=-1; pi.autocomplete='off'; pg.appendChild(pi); root.appendChild(pg);
+  li.appendChild(cb); li.appendChild(E('span','','Joindre : '+inf.version+' · '+inf.nav+' · '+inf.aff)); root.appendChild(li);
+  root.appendChild(E('div','sig-aide','Votre e-mail sert seulement à vous répondre. Le message passe par Cloudflare et arrive sur La Forge de l’Éducation nationale.')).style.marginTop='0';
+  root.appendChild(msg);
+
+  const annuler=bouton('bs','Annuler',()=>{ _sigBrouillon=null; closeModal(); });
+  // Contrôles communs, puis l'action demandée (préparer ou copier).
+  const verifier=(suite)=>{
+    if(!b.desc.trim()){ dire('al','Écrivez d’abord quelques mots.'); ta.focus(); return; }
+    const noms=_sigNomsDans(b.desc, _sigDico(S.studentData, S.nickNames)).filter(x=>!laisses.has(x.mot));
+    if(!noms.length){ suite(); return; }
+    const uniq=[...new Set(noms.map(x=>x.mot))];
+    dire('al','⚠ Nom d’élève repéré : '+uniq.join(', '));
+    const rg=E('div','sig-rg');
+    rg.appendChild(bouton('bs','Ce n’est pas un élève',()=>{ uniq.forEach(x=>laisses.add(x)); dire('',''); suite(); }));
+    rg.appendChild(bouton('bs','Corriger',()=>{ dire('',''); ta.focus(); ta.setSelectionRange(noms[0].i, noms[0].f); }));
+    rg.appendChild(bouton('bp','Remplacer par « un élève »',()=>{ b.desc=ta.value=_sigAnonymiser(b.desc, noms); dire('ok','✓ Remplacé. Relisez, puis envoyez.'); ta.focus(); }));
+    msg.appendChild(rg); msg.scrollIntoView({block:'nearest'});
+  };
+  const fini=(txt)=>{ dire('ok',txt); annuler.textContent='Fermer'; msg.scrollIntoView({block:'nearest'}); };
+  const preparer=()=>{
+    const m=_sigMessage(b, inf), l=_sigLien(_sigAdresse(), m);
+    if(l.long) _sigCopier(m.corps);
+    const a=E('a'); a.href=l.href; a.target='_blank'; a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove();   // _blank : pas de « Quitter la page ? »
+    fini(l.long ? '✓ Message long : il est copié. Collez-le dans l’e-mail (Ctrl+V), puis envoyez-le.'
+      : '✓ E-mail prêt dans votre messagerie : relisez-le et envoyez-le. Rien ne s’ouvre ?');
+    if(!l.long){ const r=E('div','sig-rg'); r.appendChild(bouton('bs','📋 Copier le message',()=>verifier(copier))); msg.appendChild(r); }
+  };
+  const copier=async ()=>{
+    const m=_sigMessage(b, inf), ok=await _sigCopier('À : '+_sigAdresse()+'\nObjet : '+m.objet+'\n\n'+m.corps);
+    if(ok) fini('✓ Adresse, objet et message copiés : collez-les dans votre messagerie.'); else dire('al','Copie impossible dans ce navigateur.');
+  };
+  const envoyer=async ()=>{
+    const email=em.value.trim();
+    dire('','');
+    // Sablier par-dessus la fenêtre jusqu'à la réponse ; le formulaire est figé.
+    const fige=[...root.children]; fige.forEach(x=>{ x.inert=true; });
+    const att=E('div','sig-att'); att.setAttribute('role','status'); const sab=E('div','sig-sab','⏳'); sab.setAttribute('aria-hidden','true'); att.appendChild(sab); att.appendChild(E('div','','Envoi en cours…')); root.appendChild(att);
+    const reste=3200-(Date.now()-ouvert); if(reste>0) await new Promise(r=>setTimeout(r, reste));   // le relais ignore les envois de moins de 3 s
+    const ch=_sigCharge(b, inf, email, Date.now()-ouvert, pi.value), r=await _sigEnvoyer(ch);
+    att.remove(); fige.forEach(x=>{ x.inert=false; });
+    const g0=document.getElementById('mbg'), visible=root.isConnected && !!g0 && g0.classList.contains('open');   // fermée (Échap) pendant l'envoi ?
+    if(r.ok){
+      try{ localStorage.setItem(SIG_EMAIL_CLE, email); }catch(e){}
+      if(_sigBrouillon===b) _sigBrouillon=null;
+      if(visible) _sigResume(ch, r.ticket); else try{ showDropToast('✅ Message envoyé (n° '+r.ticket+')'); }catch(e){}
+      return;
+    }
+    if(!visible){ try{ showDropToast('⚠ Message non envoyé : rouvrez « Signaler, proposer », il est gardé'); }catch(e){} return; }
+    dire('al','⚠ '+r.erreur+' Votre message n’est pas perdu : passez par votre messagerie.');
+    const g=E('div','sig-rg'); g.appendChild(bouton('bs','📋 Copier',()=>verifier(copier))); g.appendChild(bouton('bp','✉️ Ma messagerie',()=>verifier(preparer)));
+    msg.appendChild(g); msg.scrollIntoView({block:'nearest'});
+  };
+  const rg=E('div','sig-rg');
+  const autre=bouton('bs sig-autre','Plutôt par ma messagerie',()=>verifier(preparer));
+  const env=bouton('bp','Envoyer',()=>{
+    if(b.desc.trim() && !_sigEmailValide(em.value.trim())){ dire('al','Indiquez votre e-mail pour recevoir la réponse.'); em.focus(); return; }
+    verifier(envoyer);
+  });
+  rg.appendChild(autre); rg.appendChild(annuler); rg.appendChild(env);
+  root.appendChild(rg);
+  ex.appendChild(root);
+  setTimeout(()=>{ try{ ta.focus(); }catch(e){} }, 30);
+}
+
 function showAboutModal(){
   if(typeof showModal!=='function') return;
   showModal('À propos de PlanClasse', '', null, true);
+  { const m=document.querySelector('#mbg .modal'); if(m) m.style.width='780px'; }   // V11.6.70 — plus large (max-width 95vw)
   const ex=document.getElementById('modal-extra'); if(!ex) return;
   const mb=document.getElementById('mb'); if(mb) mb.textContent='';
   ex.innerHTML='';
-  const root=document.createElement('div'); root.style.cssText='text-align:left;max-width:560px';
+  const root=document.createElement('div'); root.style.cssText='text-align:left';
 
   const tag=document.createElement('div');
   tag.style.cssText='font-size:12.5px;color:var(--tx2);line-height:1.55;margin-bottom:4px';
@@ -55783,6 +56129,7 @@ function showAboutModal(){
   ver.textContent='Version '+((typeof APP_VERSION==='string')?APP_VERSION:'');
   root.appendChild(ver);
   try{ root.appendChild(_majLigneAPropos()); }catch(e){ console.warn('[maj] à propos', e); }   // V11.5.5
+  try{ const l=root.querySelector('.maj-ap'); l.insertBefore(_sigBouton(), l.children[1]||null); }catch(e){ console.warn('[signaler] à propos', e); }   // V11.6.68
 
   // V11.3.48 — Diagnostic d'affichage, en tête : c'est ce qu'on vient chercher
   // quand « tout est minuscule », et l'À propos s'ouvre d'un tap sur la version.
@@ -55799,6 +56146,8 @@ function showAboutModal(){
   // dans le mémo de passation. Une rubrique = un thème, une ou deux phrases.
   // V11.6.52 — décembre en clair, novembre replié (demande du 11/12), une rubrique par fonctionnalité
   root.appendChild(_aboutRubriques([
+    ['💬 Signaler, proposer', 'décembre 2026',
+     'Un problème, un besoin, une question : Ctrl+K puis « signaler », ou le bouton ci-dessus. Le message part directement et la réponse arrive par e-mail. Un nom d’élève écrit par mégarde est repéré.'],
     ['📊 Évaluations', 'décembre 2026',
      'Barème modifiable après la saisie, sur le total ou question par question, au prorata ou en gardant les points, avec retour possible ; une question mise à 0 point est neutralisée. Le niveau « Dépassé » n’est coché que par vous. Touche N : question non répondue. Import des grilles par texte plus souple.'],
     ['📈 Analyser une évaluation', 'décembre 2026',
@@ -55818,7 +56167,9 @@ function showAboutModal(){
     ['❓ Aide animée', 'décembre 2026',
      '25 tutoriels en images, par profil, depuis Paramètres › Aide ou Ctrl+K.'],
     ['🕰️ Explorer les sauvegardes', 'décembre 2026',
-     'Comparez une copie de sécurité Dropbox, ou un fichier de sauvegarde, à vos données actuelles, cours par cours. « Réintroduire » remet ce que vous cochez sans rien écraser (⋯ Plus › Sauvegardes, touche Z, ou Ctrl+K).'],
+     'Comparez une copie de sécurité Dropbox, ou un fichier de sauvegarde, à vos données actuelles, cours par cours. Les évaluations et les notes sont comparées aussi. « Parcourir » relit les cours d’une sauvegarde ; « Suivre un cours » montre quand une donnée a disparu. « Réintroduire » remet les lignes cochées et visibles (⋯ Plus › Sauvegardes, touche Z, ou Ctrl+K).'],
+    ['🔒 Sécuriser les notes', 'décembre 2026',
+     'Sur la page Évaluations : un fichier CSV daté par classe. Le bouton est rouge tant que des notes ne sont pas copiées. Avec Dropbox, la copie se fait seule en quittant la page ; sinon, un clic suffit.'],
     ['⬇ Export Excel des notes', 'décembre 2026',
      'Sur la page d’une évaluation : un tableau .xlsx, une feuille par classe et une pour toutes les classes, avec les points de chaque question, le total, la note, une remarque par élève, la moyenne et la réussite de chaque question.']
   ]));
@@ -55884,7 +56235,7 @@ function showAboutModal(){
   root.appendChild(_aboutBlock('Éditeur', 'N. Jeunehomme — Développé avec l\u2019aide de Claude AI.'));
   root.appendChild(_aboutBlock('Hébergement', 'Hébergé sur GitHub (GitHub Pages).'));
   root.appendChild(_aboutBlock('Données personnelles & confidentialité',
-    'Cet outil ne collecte, ne transmet et ne traite aucune donnée sur un serveur. Toutes les informations (élèves, plans, référentiels, progressions, bilans\u2026) sont lues et traitées uniquement dans votre navigateur ; l\u2019auto-sauvegarde et les réglages sont conservés en local (localStorage / IndexedDB), et rien ne quitte jamais votre appareil. Aucun cookie de traçage, aucune analytics, aucun envoi réseau de vos données. Les sauvegardes .json et les exports que vous générez restent sur votre machine. La synchronisation cloud (Dropbox ou Google Drive), si vous l\u2019activez vous-même, n\u2019échange qu\u2019avec votre propre compte.'));
+    'Cet outil ne collecte, ne transmet et ne traite aucune donnée sur un serveur. Toutes les informations (élèves, plans, référentiels, progressions, bilans\u2026) sont lues et traitées uniquement dans votre navigateur ; l\u2019auto-sauvegarde et les réglages sont conservés en local (localStorage / IndexedDB), et rien ne quitte jamais votre appareil. Aucun cookie de traçage, aucune analytics, aucun envoi réseau de vos données. Les sauvegardes .json et les exports que vous générez restent sur votre machine. La synchronisation cloud (Dropbox ou Google Drive), si vous l\u2019activez vous-même, n\u2019échange qu\u2019avec votre propre compte. Seule exception, à votre demande : « Signaler, proposer » envoie votre message, votre e-mail et les informations techniques affichées, sans aucune donnée de classe. Ils passent par un relais (Cloudflare), sans y être conservés, et arrivent dans un ticket confidentiel sur La Forge de l\u2019Éducation nationale ; votre e-mail ne sert qu\u2019à vous répondre.'));
   root.appendChild(_aboutBlock('Utilisation', 'Outil gratuit, libre d\u2019utilisation dans le cadre éducatif. Aucune inscription requise. Fonctionne hors-ligne une fois chargé (application installable).'));
   root.appendChild(_aboutBlock('Licence', 'Publié sous licence Creative Commons BY-NC-SA 4.0 : partage libre en citant l\u2019auteur, sans usage commercial, en conservant la même licence pour toute version modifiée.'));
 
@@ -57059,7 +57410,7 @@ function openSaveSeance(){
       const _progE = getProgression(lv)||[];
       const _seqE = _progE.find(s=>s.id===_seqIdEv);
       const _evRefB = (_seqE && Array.isArray(_seqE.evals) && _evalId) ? _seqE.evals.find(e=>e&&e.id===_evalId) : null;
-      const _label = (_evRefB && (_evRefB.titre || _evRefB.contenu)) || ((_seqE&&_seqE.evalContenu) || fi.label || 'Évaluation');
+      const _label = (_evalEstPropre(_evalId) && fi.label) || (_evRefB && (_evRefB.titre || _evRefB.contenu)) || ((_seqE&&_seqE.evalContenu) || fi.label || 'Évaluation');   // V11.6.71
       const _durTxt = (fi.duree>0) ? ' ('+fi.duree+'mn)' : '';
       const _decEv = readEvalDecision(slotKey, curCls, _seqIdEv, _evalId);
       const _curEv = _decEv ? _decEv.status : 'pending';
@@ -66378,7 +66729,7 @@ function _evlGrille(id){ return _evlGrilles().find(g=>g.id===id)||null; }
 function _evlDe(cls){ return _evlListe().filter(e=>e.cls===cls).sort((a,b)=>String(b.date).localeCompare(String(a.date)) || (b.cree||0)-(a.cree||0)); }
 function _evlType(id){ return EVL_TYPES.find(t=>t.id===id)||EVL_TYPES[0]; }
 let _evlSaveT=0;
-function _evlSauver(ev){ if(ev){ ev.maj=Date.now(); _evlAnnSuivre(ev); } clearTimeout(_evlSaveT); _evlSaveT=setTimeout(()=>{ try{ saveS(); }catch(e){} }, 300); }
+function _evlSauver(ev){ if(ev){ ev.maj=Date.now(); _evlAnnSuivre(ev); } clearTimeout(_evlSaveT); _evlSaveT=setTimeout(()=>{ try{ saveS(); }catch(e){} try{ _ntsBoutonMaj(); }catch(e){} }, 300); }
 /* ═══ V11.6.59 — Ctrl+Z dans la saisie des notes : annule la dernière modification (points d'une question, note, code, niveau…).
    Pile d'états de ev.res / ev.resG, propre à l'évaluation en cours de saisie ; remise à zéro en quittant la saisie. ═══ */
 let _evlAnn={evId:'', base:'', pile:[]}, _evlAnnFrappe=null;
@@ -66488,7 +66839,7 @@ function _evlLab(t){ return _evlEl('div','font-size:11px;font-weight:800;text-tr
    Source : les évaluations du lot (même grille, même mode), copies COMPLÈTES seulement (sans code Abs / Disp / NR).
    Versions adaptées exclues par défaut (non noté, barème propre, fiche EBEP « Adaptée ») ; aménagées gardées.
    Question non posée (qOff) ou neutralisée (qNeut, v11.6.44) : hors calcul ; question NR : 0 point. Rien n'est stocké, sauf le groupe de remédiation
-   (S.grpTravail[cls], un ensemble « Remédiation … » à un groupe). Impression : livraison suivante. */
+   (S.grpTravail[cls], un ensemble « Remédiation … » à un groupe). Impression : v11.6.72 (_evaImp…). */
 const EVA_HEAT=[[241,167,167],[242,242,242],[159,215,174]], EVA_HEAT_FORT=[[224,102,102],[229,231,235],[79,163,106]];
 /** Couleur d'un taux de réussite (0 rouge, 50 gris, 100 vert). Pure. */
 function _evaHeat(p, fort){ const P=fort ? EVA_HEAT_FORT : EVA_HEAT, t=Math.max(0, Math.min(100, Number(p)||0))/100, k=t<.5 ? t*2 : (t-.5)*2, A=t<.5 ? P[0] : P[1], B=t<.5 ? P[1] : P[2];
@@ -66591,6 +66942,162 @@ function _evaRemediation(ev, q, F){
     e.grp.push({id:'g'+Date.now().toString(36)+i, x:20, y:20, m:parC[c].slice(), val:false}); e.maj=Date.now(); });
   try{ saveS(); }catch(x){} return cls.length;
 }
+/* ═══ V11.6.72 — 🖨 IMPRIMER L'ANALYSE (maquette validée par Nj le 25/12) : A4 paysage ═══
+   Synthèse et Détail comparent les classes cochées à l'écran, SANS nom d'élève ; « Une page par classe » ne montre que la classe
+   (aucune comparaison) et peut lister les élèves sous la moitié des points. Mêmes calculs que l'écran. Rien n'est stocké. */
+const EVA_FL={dur:'Difficile', nr:'NR', disc:'Peu discriminante', ecart:'Écart'};
+/** Noms courts « Prénom N. » ; homonymes : nom complet. L = [{id, prenom, nom}] → {id: texte}. Pure. */
+function _evaNomsCourts(L){
+  const c=x=>(String(x.prenom||'')+' '+(x.nom ? String(x.nom).charAt(0).toUpperCase()+'.' : '')).trim(), n={}, R={};
+  (L||[]).forEach(x=>{ const k=c(x); n[k]=(n[k]||0)+1; });
+  (L||[]).forEach(x=>{ const k=c(x); R[x.id]=(n[k]>1 || !x.prenom) ? (String(x.prenom||'')+' '+String(x.nom||'')).trim() : k; });
+  return R;
+}
+/** Élèves regroupés par nombre de points (NR à la fin) : [[0,[u…]], [0.5,[u…]], ['NR',[u…]]]. Pure. */
+function _evaParPoints(Fr){
+  const m=new Map(); (Fr||[]).forEach(x=>{ const k=x.nr ? 'NR' : x.v; if(!m.has(k)) m.set(k, []); m.get(k).push(x.u); });
+  return [...m].sort((a,b)=>(a[0]==='NR')-(b[0]==='NR') || a[0]-b[0]);
+}
+/** Données réduites à une seule classe : aucun chiffre des autres. Pure. */
+function _evaUneClasse(D, cls){ return Object.assign({}, D, {classes:(D.classes||[]).filter(k=>k.cls===cls)}); }
+function _evaImpStyle(){
+  if(document.getElementById('eva-imp-style')) return;
+  const st=document.createElement('style'); st.id='eva-imp-style';
+  st.textContent='.eva-pg{background:#fff;color:#111;font-family:Aptos,"Segoe UI",Calibri,sans-serif;font-size:10.5pt;line-height:1.3;box-sizing:border-box;width:27.7cm;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+   +'.eva-pg .ent{display:flex;align-items:flex-end;gap:12px;border-bottom:2px solid #111;padding-bottom:5px;margin-bottom:10px}.eva-pg h1{margin:0;font-size:17pt;flex:1;line-height:1.15}'
+   +'.eva-pg h2{margin:0 0 4px;font-size:12pt;break-after:avoid}.eva-pg .kp{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px;margin-bottom:12px}'
+   +'.eva-pg .kp>div{border:1px solid #8A9099;border-radius:5px;padding:4px 8px}.eva-pg .kp i{font-style:normal;font-size:9pt;display:block}.eva-pg .kp b{font-size:13pt;line-height:1.2}'
+   +'.eva-pg .d2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}.eva-pg table{border-collapse:separate;border-spacing:0;width:100%}'
+   +'.eva-pg td,.eva-pg th{border-bottom:1px solid #C9CDD3;padding:3px 5px;text-align:center}.eva-pg thead th{border-bottom:2px solid #111;font-size:9.5pt}.eva-pg .g{text-align:left}.eva-pg tr{break-inside:avoid}'
+   +'.eva-pg .bar{display:flex;gap:1px;font-weight:700;font-size:9pt;line-height:14pt;text-align:center}.eva-pg .bar span{overflow:hidden;min-width:0}.eva-pg .leg{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:9pt;margin-top:6px}'
+   +'.eva-pg .leg em{display:inline-block;width:10px;height:10px;margin-right:4px;vertical-align:-1px}.eva-pg .cartes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}'
+   +'.eva-pg .ct{border:1px solid #8A9099;border-radius:5px;padding:7px 9px;break-inside:avoid;font-size:9.5pt}.eva-pg .ct .l{display:flex;gap:6px;align-items:center;margin-top:3px}.eva-pg .ct .l>span{width:34px;flex:none}.eva-pg .ct .l>.bar{flex:1}'
+   +'@media print{.eva-pg{break-after:page}.eva-pg:last-child{break-after:auto}}';
+  document.head.appendChild(st);
+}
+/** Barre empilée des points obtenus à une question (nombre de copies par marche ; NR en gris). */
+function _evaImpBarre(copies, q){
+  const R=_evaMarches(copies, q), tot=R.nr+R.n.reduce((a,v)=>a+v,0), b=_evlEl('div'); b.className='bar';
+  const seg=(n, coul)=>{ if(n) b.appendChild(_evlEl('span','flex:'+n+';background:'+coul, n/tot>.05 ? String(n) : '\u00a0')); };
+  seg(R.nr, '#9CA3AF'); R.marches.forEach((v,i)=>seg(R.n[i], _evaHeat(100*v/q.max, true))); return b;
+}
+function _evaImpLegende(){
+  const L=_evlEl('div'); L.className='leg'; L.appendChild(_evlEl('span','', 'Nombre de copies selon les points obtenus : 0'));
+  [0,25,50,75,100].forEach(p=>L.appendChild(_evlEl('em','margin:0;width:22px;background:'+_evaHeat(p, true)))); L.appendChild(_evlEl('span','', 'maximum'));
+  const n=_evlEl('span'); n.appendChild(_evlEl('em','background:#9CA3AF')); n.appendChild(document.createTextNode('non répondu')); L.appendChild(n); return L;
+}
+/** Points des notes : une ligne par classe. */
+function _evaImpNotes(K, b){
+  const NS='http://www.w3.org/2000/svg', sv=(t, a, p)=>{ const x=document.createElementNS(NS, t); Object.keys(a||{}).forEach(k=>x.setAttribute(k, a[k])); if(p) p.appendChild(x); return x; };
+  const CS=K.classes, W=470, rh=CS.length>5 ? 24 : 32, H=CS.length*rh+24, X=v=>44+382*Math.max(0, Math.min(b, v))/b, s=sv('svg', {viewBox:'0 0 '+W+' '+H, width:'100%'});
+  const pas=b<=10 ? 1 : (b<=20 ? 5 : 10);
+  for(let v=0; v<=b+1e-9; v+=pas){ sv('line', {x1:X(v), x2:X(v), y1:2, y2:H-20, stroke:'#C9CDD3'}, s); sv('text', {x:X(v), y:H-5, 'font-size':12, 'text-anchor':'middle', fill:'#111'}, s).textContent=_evlFmt(v); }
+  CS.forEach((k, i)=>{ const y=i*rh+rh/2+1, st=K.notes[k]; sv('text', {x:0, y:y+4, 'font-size':13, 'font-weight':700, fill:'#111'}, s).textContent=String(k).toUpperCase();
+    st.L.forEach((v, j)=>sv('circle', {cx:X(v), cy:y+((j*37)%11-5)*rh/36, r:4, fill:'#6B7280', stroke:'#fff'}, s));
+    if(st.moy!=null){ sv('line', {x1:X(st.moy), x2:X(st.moy), y1:y-rh/2+3, y2:y+rh/2-3, stroke:'#111', 'stroke-width':3}, s); sv('text', {x:W-36, y:y+4, 'font-size':13, 'font-weight':700, fill:'#111'}, s).textContent=_evlFmt(st.moy); } });
+  return s;
+}
+/** Tableau des compétences : % des niveaux hauts et répartition. */
+function _evaImpNiv(x){ const b=_evlEl('div','display:flex;gap:1px;height:9px;flex:1'); x.cnt.forEach((v,i)=>{ if(v) b.appendChild(_evlEl('span','flex:'+v+';background:'+(EVL_NIV_COUL[i]||['#6B7280'])[0])); }); return b; }
+function _evaImpLegNiv(NIV){ const L=_evlEl('div'); L.className='leg'; NIV.forEach((l,i)=>{ const x=_evlEl('span'); x.appendChild(_evlEl('em','background:'+(EVL_NIV_COUL[i]||['#6B7280'])[0])); x.appendChild(document.createTextNode(l)); L.appendChild(x); }); return L; }
+function _evaImpComps(D, K, NIV, seule){
+  const w=_evlEl('div');
+  if(seule){ const G=_evlEl('div','display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px'); w.appendChild(G);   // une classe : une ligne par compétence
+    D.criteres.forEach(cr=>{ const x=K.c[cr.id].ens, l=_evlEl('div','display:flex;align-items:center;gap:7px'); G.appendChild(l); l.appendChild(_evlEl('b','width:62px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', cr.l)); l.appendChild(_evaImpNiv(x)); l.appendChild(_evlEl('b','width:42px;flex:none;text-align:right', x.pct==null ? '–' : x.pct+' %')); });
+    w.appendChild(_evaImpLegNiv(NIV)); return w; }
+  const T=_evlEl('table'), H=_evlEl('thead'), h=_evlEl('tr'), B=_evlEl('tbody'), cols=K.classes.length>1 ? K.classes.concat(['']) : K.classes; T.appendChild(H); H.appendChild(h); T.appendChild(B);
+  h.appendChild(_evlEl('th','text-align:left', 'Compétence')); cols.forEach(k=>h.appendChild(_evlEl('th','', k ? String(k).toUpperCase() : 'Ens.')));
+  D.criteres.forEach(cr=>{ const r=_evlEl('tr'); B.appendChild(r); r.appendChild(_evlEl('th','text-align:left', cr.l));
+    cols.forEach(k=>{ const x=k ? K.c[cr.id].cls[k] : K.c[cr.id].ens, td=_evlEl('td'); r.appendChild(td); td.appendChild(_evlEl('div','font-weight:700', x.pct==null ? '–' : x.pct+' %'));
+      if(x.n) td.appendChild(_evaImpNiv(x)); }); });
+  w.appendChild(T); w.appendChild(_evaImpLegNiv(NIV)); return w;
+}
+function _evaImpPage(titre, droite){
+  const p=_evlEl('div'), e=_evlEl('div'); p.className='eva-pg'; e.className='ent'; p.appendChild(e); e.appendChild(_evlEl('h1','', titre)); e.appendChild(_evlEl('div','', droite)); return p;
+}
+/** Pages à imprimer. D = données des classes retenues ; o = {synthese, detail, classes, noms}. */
+function _evaImpPages(ev, D, o){
+  _evaImpStyle();
+  const el=_evlEl, F=_evlFmt, CU=c=>String(c).toUpperCase(), b=D.bareme, K=_evaCalcul(D), CS=K.classes, Q=D.questions, CR=D.criteres, P=[];
+  const NIV=(((_evlGrille(ev.grilleId)||{}).niveaux)||EVL_NIV_DEFAUT), note=ev.mode!=='crit', titre=ev.titre||'Évaluation';
+  const jour=new Date().toLocaleDateString('fr-FR'), copies=n=>n+' copie'+(n>1 ? 's' : ''), crit=q=>(q.crit||[]).map(id=>(CR.find(c=>c.id===id)||{}).l).filter(Boolean).join(', ');
+  const chiffres=(k)=>{ const G=el('div'); G.className='kp'; const a=(l, v)=>{ const d=el('div'); d.appendChild(el('i','', l)); d.appendChild(el('b','', v)); G.appendChild(d); };
+    if(note && k.ens.notes){ a('Moyenne', F(k.ens.moy)+' / '+F(b)); a('Médiane', F(k.ens.med)+' / '+F(b)); a('Au moins la moitié', Math.round(100*k.ens.sup/k.ens.notes)+' %'); }
+    if(k.qDur) a('Question la plus échouée', Q.find(x=>x.id===k.qDur).nom+' · '+Math.round(k.q[k.qDur].ens.pct)+' %');
+    if(k.cDur) a('Compétence la plus fragile', CR.find(x=>x.id===k.cDur).l+' · '+k.c[k.cDur].ens.pct+' %');
+    if(k.ecartCls && note) a('Écart entre classes', F(k.ecartCls.v)+' pt'); return G; };
+  const tete=(L)=>{ const T=el('table'), H=el('thead'), r=el('tr'), B=el('tbody'); T.appendChild(H); H.appendChild(r); T.appendChild(B); L.forEach(([t,css])=>r.appendChild(el('th', css||'', t))); return [T,B]; };
+  const nomQ=(q)=>{ const x=el('th','text-align:left', q.nom+' '); const c=crit(q); if(c) x.appendChild(el('span','font-weight:400;font-size:9pt', c)); return x; };
+  const cible=CS.map(CU).join(' · ')+' · '+copies(K.n)+' · '+jour, plus=CS.length>1;
+  if(o.synthese){ const p=_evaImpPage(titre, cible); P.push(p); p.appendChild(chiffres(K)); const d=el('div'); d.className='d2'; p.appendChild(d); const g=el('div'), r=el('div');
+    if(Q.length){ d.appendChild(g); g.appendChild(el('h2','', 'Réussite par question (%)'));
+      const [T,B]=tete([['Question','text-align:left'],['Pts']].concat(CS.map(c=>[CU(c)]), plus ? [['Ens.']] : [], [['NR'],['Repères','text-align:left']])); T.className='eva-imp-q'; g.appendChild(T);
+      Q.forEach(q=>{ const x=K.q[q.id], tr=el('tr'); B.appendChild(tr); tr.appendChild(nomQ(q)); tr.appendChild(el('td','', F(q.max)));
+        CS.map(c=>[x.cls[c],0]).concat(plus ? [[x.ens,1]] : []).forEach(([s,e])=>tr.appendChild(el('td','font-weight:'+(e?800:600)+(s.pct==null ? '' : ';background:'+_evaHeat(s.pct))+(e?';border-left:2px solid #111;border-right:2px solid #111':''), s.pct==null ? '–' : String(Math.round(s.pct)))));
+        tr.appendChild(el('td','white-space:nowrap', x.nrPct ? x.nrPct+' %' : '–')); tr.appendChild(el('td','text-align:left;font-size:9pt;font-weight:700', x.flags.map(f=>EVA_FL[f]).join(', '))); });
+      g.appendChild(el('div','font-size:9pt;margin-top:6px', 'Difficile : moins de 40 % · NR : 8 % de copies ou plus sans réponse'+(plus ? ' · Écart : 25 points ou plus entre deux classes' : '')+' · Peu discriminante : réussie presque autant par les copies les plus fragiles')); }
+    d.appendChild(r);
+    if(CR.length){ r.appendChild(el('h2','', 'Compétences (% '+NIV.slice(Math.ceil(NIV.length/2)).join(' + ')+')')); r.appendChild(_evaImpComps(D, K, NIV, false)); }
+    if(note && K.ens.notes){ r.appendChild(el('h2','margin-top:14px', plus ? 'Notes par classe' : 'Notes')); r.appendChild(_evaImpNotes(K, b)); r.appendChild(el('div','font-size:9pt', 'Un point = une copie · trait et nombre à droite = moyenne')); }
+    if((D.neutres||[]).length) p.appendChild(el('div','font-size:9pt;margin-top:8px', 'Hors analyse (neutralisée) : '+D.neutres.join(', '))); }
+  if(o.detail && Q.length){ const p=_evaImpPage(titre+' · détail des questions', cible); P.push(p); const G=el('div'); G.className='cartes'; p.appendChild(G); const KL=D.classes.filter(k=>k.copies.length);
+    Q.forEach(q=>{ const x=K.q[q.id], c=el('div'); c.className='ct'; G.appendChild(c); const h=el('div','display:flex;align-items:baseline;gap:8px'); c.appendChild(h);
+      h.appendChild(el('b','font-size:13pt', q.nom)); h.appendChild(el('span','flex:1', (crit(q) ? crit(q)+' · ' : '')+F(q.max)+' pt')); h.appendChild(el('b','font-size:13pt', x.ens.pct==null ? '–' : Math.round(x.ens.pct)+' %'));
+      KL.map(k=>[CU(k.cls), k.copies]).concat(plus ? [['Ens.', KL.flatMap(k=>k.copies)]] : []).forEach(([n, L])=>{ const l=el('div'); l.className='l'; l.appendChild(el('span', n==='Ens.' ? 'font-weight:800' : '', n)); l.appendChild(_evaImpBarre(L, q)); c.appendChild(l); });
+      const n=_evaFragiles(KL, q).length; c.appendChild(el('div','font-weight:700;margin-top:4px', n+' élève'+(n>1?'s':'')+' sous la moitié des points'+(x.flags.length ? ' · '+x.flags.map(f=>EVA_FL[f]).join(', ') : ''))); });
+    p.appendChild(_evaImpLegende()); }
+  if(o.classes) CS.forEach(cls=>{ const D1=_evaUneClasse(D, cls), k=D1.classes[0], K1=_evaCalcul(D1), p=_evaImpPage(CU(cls)+' · '+titre, copies(K1.n)+' · '+jour); p.classList.add('eva-pg-cls'); p.dataset.cls=cls; P.push(p); p.appendChild(chiffres(K1));
+    const NC=o.noms ? _evaNomsCourts(k.copies.map(c=>Object.assign({id:c.u}, _frNP(c.u)))) : {};
+    if(Q.length){ p.appendChild(el('h2','', 'Questions')); const [T,B]=tete([['Question','text-align:left;width:13%'],['Pts','width:4%'],['Réussite','width:7%'],['Copies selon les points','width:20%'],['Élèves sous la moitié des points','text-align:left']]); p.appendChild(T);
+      Q.forEach(q=>{ const s=K1.q[q.id].ens, tr=el('tr'), Fr=_evaFragiles([k], q); B.appendChild(tr); tr.appendChild(nomQ(q)); tr.appendChild(el('td','', F(q.max)));
+        tr.appendChild(el('td','font-weight:800'+(s.pct==null ? '' : ';background:'+_evaHeat(s.pct)), s.pct==null ? '–' : Math.round(s.pct)+' %')); const t=el('td'); if(s.n) t.appendChild(_evaImpBarre(k.copies, q)); tr.appendChild(t);
+        const f=el('td','text-align:left;font-size:9.5pt'); tr.appendChild(f); f.appendChild(el('b','', Fr.length+' élève'+(Fr.length>1?'s':'')));
+        if(o.noms && Fr.length) _evaParPoints(Fr).forEach(([v,L])=>{ f.appendChild(document.createTextNode(' · ')); f.appendChild(el('b','', (v==='NR' ? v : F(v)+'\u00a0pt')+'\u00a0: ')); f.appendChild(document.createTextNode(L.map(u=>String(NC[u]).replace(/ /g,'\u00a0')).join(', '))); }); });
+      p.appendChild(_evaImpLegende()); }
+    const d=el('div','margin-top:12px;break-inside:avoid'); d.className='d2'; p.appendChild(d);
+    if(CR.length){ const g=el('div'); d.appendChild(g); g.appendChild(el('h2','', 'Compétences (% '+NIV.slice(Math.ceil(NIV.length/2)).join(' + ')+')')); g.appendChild(_evaImpComps(D1, K1, NIV, true)); }
+    if(note && K1.ens.notes){ const g=el('div'); d.appendChild(g); g.appendChild(el('h2','', 'Notes')); g.appendChild(_evaImpNotes(K1, b)); }
+    const M=[]; if(k.attente) M.push(copies(k.attente)+' en attente de saisie'); if(k.adaptees) M.push(k.adaptees+' version'+(k.adaptees>1?'s adaptées':' adaptée'));
+    if((D.neutres||[]).length) M.push('neutralisée : '+D.neutres.join(', ')); if(M.length) p.appendChild(el('div','font-size:9pt;margin-top:8px', 'Hors analyse : '+M.join(' · '))); });
+  return P;
+}
+/** Page un peu trop haute : réduite pour tenir sur une feuille (80 % au plus bas ; au-delà, elle continue sur la suivante). */
+function _evaImpAjuster(P){
+  const z=_evlEl('div','position:fixed;left:-9999px;top:0;visibility:hidden'); document.body.appendChild(z);
+  P.forEach(p=>{ const par=p.parentNode, apres=p.nextSibling; z.appendChild(p);
+    for(let k=1; k>=.8; k-=.04){ p.style.zoom=k===1 ? '' : String(k); p.style.width=k===1 ? '' : (27.7/k)+'cm'; if(p.offsetHeight*k<=700) break; if(k-.04<.8){ p.style.zoom=''; p.style.width=''; } }
+    par.insertBefore(p, apres); });
+  z.remove();
+}
+function _evaImprimer(ev, D, o){
+  const P=_evaImpPages(ev, D, o); if(!P.length) return; _evlImpStyle();   // règles body.evl-imprime
+  let root=document.getElementById('evl-print-root'); if(!root){ root=document.createElement('div'); root.id='evl-print-root'; document.body.appendChild(root); }
+  root.textContent=''; P.forEach(p=>root.appendChild(p)); _evaImpAjuster(P);
+  const pg=document.createElement('style'); pg.textContent='@media print{@page{size:A4 landscape;margin:1cm}}'; document.head.appendChild(pg);   // le temps de cette impression : les autres restent en portrait
+  document.body.classList.add('evl-imprime');
+  const fin=()=>{ document.body.classList.remove('evl-imprime'); root.textContent=''; pg.remove(); window.removeEventListener('afterprint', fin); };
+  window.addEventListener('afterprint', fin);
+  try{ window.print(); }catch(e){}
+}
+/** Choix avant impression (#eva-imp-fen). */
+function _evaImpFenetre(ev, D){
+  const A=_evl.ana||{}, CS=D.classes.filter(k=>k.copies.length), o=A.imp=A.imp||{synthese:true, detail:true, classes:false, noms:true}; if(!CS.length) return;
+  let ov=document.getElementById('eva-imp-fen'); if(ov) ov.remove();
+  ov=_evlEl('div','position:fixed;inset:0;z-index:490;background:rgba(20,18,10,.45);display:flex;align-items:center;justify-content:center;padding:14px'); ov.id='eva-imp-fen';
+  const fermer=()=>{ ov.remove(); document.removeEventListener('keydown', esc, true); };
+  const esc=(e)=>{ if(e.key==='Escape'){ e.stopPropagation(); fermer(); } }; document.addEventListener('keydown', esc, true);
+  ov.addEventListener('pointerdown', e=>{ if(e.target===ov) fermer(); });
+  const box=_evlEl('div','background:var(--sur);color:var(--tx);border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.3);width:min(440px,100%);padding:16px 18px'); ov.appendChild(box);
+  box.appendChild(_evlEl('div','font-size:18px;font-weight:800', '🖨 Imprimer l’analyse'));
+  box.appendChild(_evlEl('div','font-size:13px;color:var(--tx2);margin-bottom:10px', (ev.titre||'Évaluation')+' · '+CS.map(k=>String(k.cls).toUpperCase()).join(', ')+' · A4 paysage'));
+  const L=[['synthese','Synthèse',''],['detail','Détail des questions',''],['classes','Une page par classe','sans comparaison'],['noms','Noms des élèves','pages par classe seulement']].filter(x=>x[0]!=='detail' || D.questions.length), cb={};
+  L.forEach(([k,l,s])=>{ const b=_evlEl('label','display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;margin-top:6px;border:1.5px solid var(--brd);border-radius:9px;cursor:pointer'+(k==='noms' ? ';margin-left:26px' : '')), c=_evlEl('input'); c.type='checkbox'; c.id='eva-imp-'+k; c.checked=!!o[k]; cb[k]=c;
+    c.onchange=()=>{ o[k]=c.checked; maj(); }; b.appendChild(c); b.appendChild(_evlEl('b','font-size:14.5px;flex:1', l)); if(s) b.appendChild(_evlEl('span','font-size:12.5px;color:var(--tx2)', s)); box.appendChild(b); });
+  const bas=_evlEl('div','display:flex;gap:8px;justify-content:flex-end;margin-top:14px'); box.appendChild(bas); bas.appendChild(_evlBtn('Fermer','', fermer));
+  const go=_evlBtn('🖨 Imprimer','background:#15803D;border-color:#15803D;color:#fff', ()=>{ const c=Object.assign({}, o); fermer(); _evaImprimer(ev, D, c); }); go.id='eva-imp-go'; bas.appendChild(go);
+  const maj=()=>{ cb.noms.disabled=!o.classes; cb.noms.parentNode.style.opacity=o.classes ? '' : '.5'; const ok=o.synthese || o.classes || (o.detail && D.questions.length); go.disabled=!ok; go.style.opacity=ok ? '' : '.45'; }; maj();
+  document.body.appendChild(ov); go.focus();
+}
 function _evaRendre(corps){
   const A=_evl.ana||{}, ev=_evlListe().find(e=>e.id===A.evId); if(!ev){ _evl.vue='evals'; return _evlRendreEvals(corps); }
   const D=_evaDonnees(ev, {adapt:A.adapt!==false}), off=A.off||[], Don=Object.assign({}, D, {classes:D.classes.filter(k=>off.indexOf(k.cls)<0)}), K=_evaCalcul(Don);
@@ -66603,6 +67110,7 @@ function _evaRendre(corps){
   hd.appendChild(_evlBtn('‹ Retour','', _evaFermer));
   hd.appendChild(el('span','font-size:21px;font-weight:800','📈 Analyse · '+(ev.titre||'Évaluation')));
   const ch=el('div','display:flex;gap:6px;flex-wrap:wrap'); ch.id='eva-classes'; hd.appendChild(ch);
+  if(K.n){ hd.appendChild(el('span','flex:1')); const bi=_evlBtn('🖨 Imprimer','', ()=>_evaImpFenetre(ev, Don), 'Synthèse, détail des questions, une page par classe'); bi.id='eva-imprimer'; hd.appendChild(bi); }   // V11.6.72
   D.classes.forEach(k=>{ const on=off.indexOf(k.cls)<0, ac=on && k.cls===hl, vide=!k.copies.length;
     const bt=el('button','font:inherit;font-size:13px;font-weight:800;padding:4px 11px;border-radius:16px;cursor:pointer;min-height:30px;border:2px solid '+(ac?'#257DE0':(on?'#111418':'var(--brd)'))+';background:'+(ac?'#257DE0':(on?'#111418':'var(--sur)'))+';color:'+(on?'#fff':'var(--tx2)')+(on?'':';text-decoration:line-through')+(vide?';opacity:.45':''), CU(k.cls)+' · '+k.copies.length);
     bt.type='button'; bt.dataset.cls=k.cls; bt.className='eva-cls'+(on?' on':''); bt.setAttribute('aria-pressed', on?'true':'false');
@@ -66711,6 +67219,119 @@ function _evaRendre(corps){
       (v<0 ? g : d).appendChild(el('div','height:100%;border-radius:3px;width:'+w+';background:'+(v<0?'#DC2626':'#257DE0')));
       const t=el('span','width:40px;flex:none;text-align:right;font-weight:700', (v>0?'+':'')+v); t.title=CU(hl)+' : '+Math.round(a)+' % · autres classes : '+Math.round(o)+' %'; ln.appendChild(t); }); }
 }
+/* ═══ V11.6.73 — 🔒 SÉCURISER LES NOTES (demande de Nj, 25/12) : un CSV horodaté par classe ═══
+   Bouton rouge tant qu'une classe a des notes modifiées depuis sa dernière copie, vert sinon.
+   Dropbox connecté : /notes/<CLASSE>/notes_<CLASSE>_AAAA-MM-JJ_HHMM.csv, aussi en quittant la page Évaluations (silencieux), NTS_MAX versions gardées.
+   Sinon (rien, ou Google Drive) : au clic seulement, dans le dossier d'export ou les téléchargements.
+   État par appareil, HORS de S (ne crée pas de synchro) : localStorage planclasse_notes_secu = {cls:{h, d, ou}}. Mode démo : désactivé. */
+const NTS_CLE='planclasse_notes_secu', NTS_MAX=10;
+let _ntsEnCours=null, _ntsErreur='';
+/** Empreinte courte d'un texte. Pure. */
+function _ntsHash(t){ let a=0x811c9dc5, b=5381; t=String(t); for(let i=0;i<t.length;i++){ const c=t.charCodeAt(i); a=Math.imul(a^c, 0x01000193); b=(Math.imul(b,33)^c)|0; } return (a>>>0).toString(36)+(b>>>0).toString(36)+t.length.toString(36); }
+/** Une fiche de résultat contient-elle quelque chose ? Pure. */
+function _ntsRempli(r){ return !!r && Object.keys(r).some(k=>{ const v=r[k]; return v!=null && v!=='' && v!==false && (typeof v!=='object' || Object.keys(v).length>0); }); }
+/** Évaluations d'une classe qui ont au moins un résultat, de la plus ancienne à la plus récente. Pure. */
+function _ntsEvals(liste, cls){
+  return (liste||[]).filter(e=>e && e.cls===cls && [e.res, e.resG].some(R=>Object.keys(R||{}).some(k=>_ntsRempli(R[k]))))
+    .sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')) || (a.cree||0)-(b.cree||0));
+}
+/** Signature des notes d'une classe (hors date de modification) ; '' = aucune note. Pure. */
+function _ntsSignature(liste, grilles, cls){
+  const E=_ntsEvals(liste, cls); if(!E.length) return '';
+  const G=[...new Set(E.map(e=>e.grilleId).filter(Boolean))].sort().map(id=>{ const g=(grilles||[]).find(x=>x.id===id); return g ? [id, g.niveaux, g.criteres, g.questions] : [id]; });
+  return _ntsHash(JSON.stringify([E.map(e=>Object.assign({}, e, {maj:0})), G]));
+}
+function _ntsLire(){ try{ const o=JSON.parse(localStorage.getItem(NTS_CLE)||'{}'); return (o && typeof o==='object') ? o : {}; }catch(e){ return {}; } }
+function _ntsNoter(cls, h, ou){ const o=_ntsLire(); o[cls]={h, d:Date.now(), ou}; try{ localStorage.setItem(NTS_CLE, JSON.stringify(o)); }catch(e){} }
+/** État des classes notées : [{cls, sig, ok, d, ou}]. Pure. */
+function _ntsEtat(liste, grilles, memo){
+  return [...new Set((liste||[]).map(e=>e && e.cls).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'fr',{numeric:true}))
+    .map(cls=>{ const sig=_ntsSignature(liste, grilles, cls), m=(memo||{})[cls]; return {cls, sig, ok:!!(m && m.h===sig), d:m ? m.d : 0, ou:m ? m.ou : ''}; }).filter(x=>x.sig);
+}
+function _ntsActif(){ try{ if(typeof _demoPubIsActive==='function' && _demoPubIsActive()) return false; }catch(e){} return !(S && S.demoPublicMode); }
+function _ntsDropbox(){ try{ return !!(window.PCDropbox && window.PCDropbox.isConnected() && window.PCSync.activeId()==='dropbox'); }catch(e){ return false; } }
+/** Cellule : décimales à virgule ; un texte qui commence comme une formule est neutralisé. Pure. */
+function _ntsCel(v){ if(v==null) return ''; if(typeof v==='number') return String(v).replace('.',','); const t=String(v).replace(/\r/g,''); return /^[=+@\-\t]/.test(t) ? "'"+t : t; }
+/** Nom du fichier. Pure. */
+function _ntsNom(cls, d){ const p=n=>String(n).padStart(2,'0'); return 'notes_'+cls+'_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())+'.csv'; }
+/** Fichiers à effacer : au-delà des `max` plus récents, seulement ceux que cette fonction a créés pour la classe. Pure. */
+function _ntsTrop(noms, cls, max){ const deb='notes_'+cls+'_'; return (noms||[]).filter(n=>String(n).indexOf(deb)===0 && /^\d{4}-\d{2}-\d{2}_\d{4}\.csv$/.test(String(n).slice(deb.length))).sort().reverse().slice(max); }
+/** Lignes d'une évaluation : titre, en-tête, un élève par ligne (élèves sortis de la classe compris). */
+function _ntsBloc(ev){
+  const g0=_evlGrille(ev.grilleId), g=_evlGrilleEv(ev, g0), PQ=_evlParQuestion(ev, g), NEU=ev.qNeut||[], b=Number(ev.bareme)||20, note=ev.mode!=='crit';
+  const Q=PQ ? (g.questions||[]).map((q,k)=>({id:q.id, nom:_evlNomQ(q,k), max:Number(q.max)||0, neu:NEU.indexOf(q.id)>=0})) : [], CR=(ev.mode!=='note' && g) ? (g.criteres||[]) : [], n=((g && g.niveaux)||EVL_NIV_DEFAUT).length-1;
+  const L=[['Évaluation', ev.titre||'', 'Date', ev.date||'', 'Barème', note ? b : 'compétences', 'Coefficient', Number(ev.coef)||1]];
+  L.push(['Nom','Prénom'].concat(Q.map(q=>q.nom+' (/'+_evlFmt(q.max)+')'+(q.neu?' neutralisée':'')), PQ ? ['Total'] : [], CR.map(c=>String(c.l||'')+' (0 à '+n+')'), note ? ['Note (/'+_evlFmt(b)+')'] : [], ['Code','Remarque','Commentaire']));
+  const C=_evlCible(ev), dedans=new Set(C.eleves), sortis=Object.keys(ev.res||{}).filter(u=>!dedans.has(u) && _ntsRempli(ev.res[u]));
+  C.eleves.concat(sortis).forEach(u=>{ const r=(ev.res||{})[u]||{}, R=_evlResultat(ev, g0, u, ev.parGroupe ? _evlGroupeDe(C, u) : ''), P=r.pts||{}, N=_frNP(u), rem=[];
+    if(!dedans.has(u)) rem.push('hors de la liste actuelle'); const ad=_evlAdaptation(ev, g0, u); if(ad) rem.push('adaptée : '+ad); if(r.nn) rem.push('non noté');
+    if(Number(r.bar)>0 && r.note!=null && r.note!=='') rem.push('saisi '+_evlFmt(r.note)+' / '+_evlFmt(r.bar)); if(R.pq && R.pq.saisies && !R.pq.complet) rem.push('saisie incomplète');
+    L.push([N.nom, N.prenom].concat(Q.map(q=>(r.qOff||[]).indexOf(q.id)>=0 ? 'non posée' : ((r.nr && r.nr[q.id]) ? 'NR' : (P[q.id]==null || P[q.id]==='' ? '' : (isNaN(Number(P[q.id])) ? P[q.id] : Number(P[q.id]))))), PQ ? [R.pq && R.pq.saisies ? R.pq.total : ''] : [],
+      CR.map(c=>R.niv[c.id]!=null ? Number(R.niv[c.id]) : ''), note ? [R.note!=null ? Number(R.note) : ''] : [], [r.code||'', rem.join(' · '), _evlCom(ev, u)])); });
+  return L;
+}
+/** Texte du CSV d'une classe (BOM, « ; », lisible dans Excel). */
+function _ntsCsv(cls, d){
+  const L=[['Notes', String(cls).toUpperCase(), 'Copie du '+d.toLocaleDateString('fr-FR')+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}), 'PlanClasse '+APP_VERSION]];
+  _ntsEvals(_evlListe(), cls).slice().reverse().forEach(ev=>{ L.push([]); _ntsBloc(ev).forEach(x=>L.push(x)); });
+  return '\ufeff'+_evlCsv(L.map(x=>x.map(_ntsCel)));
+}
+/** Copie les classes données. Rend [{cls, ou}] ; une erreur arrête la suite (les classes déjà copiées restent notées). */
+async function _ntsCopier(classes){
+  const fait=[], dbx=_ntsDropbox();
+  for(const cls of classes){
+    const sig=_ntsSignature(_evlListe(), _evlGrilles(), cls); if(!sig) continue;
+    const d=new Date(), nc=_sanitizeFilePart(String(cls).toUpperCase()), nom=_ntsNom(nc, d), txt=_ntsCsv(cls, d); let ou='';
+    if(dbx){ const dos='/notes/'+nc; await window.PCDropbox._upload(dos+'/'+nom, txt); ou='Dropbox · notes/'+nc;
+      _ntsNoter(cls, sig, ou);
+      try{ const E=await window.PCDropbox._listFolder(dos); for(const x of _ntsTrop((E||[]).filter(f=>f['.tag']==='file').map(f=>f.name), nc, NTS_MAX)) await window.PCDropbox._delete(dos+'/'+x); }catch(e){ console.warn('[notes] anciennes copies', e); } }
+    else { const r=await saveBlobFile(new Blob([txt], {type:'text/csv;charset=utf-8'}), nom, 'text/csv;charset=utf-8', {dest:'local'});
+      ou=r && r.method==='directory' ? 'dossier « '+(r.dirName||'export')+' »' : 'téléchargements'; _ntsNoter(cls, sig, ou); if(classes.length>1) await new Promise(k=>setTimeout(k, 350)); }
+    fait.push({cls, ou});
+  }
+  return fait;
+}
+function _ntsAlerte(txt){ try{ showDropToast(txt); const t=document.getElementById('va-drop-toast'); if(t){ t.textContent='⚠ '+txt; t.style.background='#B91C1C'; } }catch(e){} }
+/** Lance la copie (une seule à la fois). o.auto : sans message en cas de succès. */
+function _ntsSecuriser(classes, o){
+  o=o||{}; if(_ntsEnCours) return _ntsEnCours; if(!classes.length || !_ntsActif()) return Promise.resolve([]);
+  _ntsErreur='';
+  _ntsEnCours=_ntsCopier(classes).then(F=>{ if(F.length && !o.auto){ try{ showDropToast('Notes sécurisées : '+F.map(x=>String(x.cls).toUpperCase()).join(', ')+' ('+F[0].ou+')'); }catch(e){} } return F; },
+    e=>{ _ntsErreur=String((e && e.message) || e); console.warn('[notes] copie', e); _ntsAlerte('Notes non sécurisées : la copie a échoué'); return []; })
+    .finally(()=>{ _ntsEnCours=null; _ntsBoutonMaj(); if(document.getElementById('nts-fen')) _ntsFenetre(); });
+  _ntsBoutonMaj(); return _ntsEnCours;
+}
+function _ntsQuitter(){ try{ if(!_ntsActif() || !_ntsDropbox() || !navigator.onLine) return; const X=_ntsEtat(_evlListe(), _evlGrilles(), _ntsLire()).filter(x=>!x.ok); if(X.length) _ntsSecuriser(X.map(x=>x.cls), {auto:true}); }catch(e){ console.warn('[notes] copie en quittant', e); } }
+function _ntsQuand(d){ const x=new Date(d), h=x.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}); return x.toDateString()===new Date().toDateString() ? 'à '+h : 'le '+x.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})+' à '+h; }
+/** Couleur et libellé du bouton #evl-secu. */
+function _ntsBoutonMaj(){
+  const b=document.getElementById('evl-secu'); if(!b) return;
+  const E=_ntsActif() ? _ntsEtat(_evlListe(), _evlGrilles(), _ntsLire()) : [], X=E.filter(x=>!x.ok); b.style.display=E.length ? '' : 'none'; if(!E.length) return;
+  const c=_ntsEnCours ? '#6B7280' : (X.length ? '#B91C1C' : '#15803D'); b.style.background=c; b.style.borderColor=c; b.style.color='#fff'; b.disabled=!!_ntsEnCours; b.dataset.etat=_ntsEnCours ? 'cours' : (X.length ? 'rouge' : 'vert');
+  b.textContent=_ntsEnCours ? '⏳ Copie…' : (X.length ? '🔒 Sécuriser les notes' : '🔒 Sécurisé '+_ntsQuand(Math.max(...E.map(x=>x.d))));
+  b.title=X.length ? 'Notes modifiées depuis la dernière copie : '+X.map(x=>String(x.cls).toUpperCase()).join(', ')+(_ntsErreur ? '\nDernier essai : '+_ntsErreur : '') : 'Voir les copies de chaque classe';
+}
+function _ntsClic(){ const X=_ntsEtat(_evlListe(), _evlGrilles(), _ntsLire()).filter(x=>!x.ok); if(X.length) _ntsSecuriser(X.map(x=>x.cls)); else _ntsFenetre(); }
+/** Fenêtre #nts-fen : dernière copie de chaque classe, où la retrouver, nouvelle copie. createElement. */
+function _ntsFenetre(){
+  let ov=document.getElementById('nts-fen'); if(ov) ov._fermer();
+  ov=_evlEl('div','position:fixed;inset:0;z-index:490;background:rgba(20,18,10,.45);display:flex;align-items:center;justify-content:center;padding:14px'); ov.id='nts-fen';
+  const fermer=()=>{ ov.remove(); document.removeEventListener('keydown', esc, true); }; ov._fermer=fermer;
+  const esc=(e)=>{ if(e.key==='Escape'){ e.stopPropagation(); fermer(); } }; document.addEventListener('keydown', esc, true);
+  ov.addEventListener('pointerdown', e=>{ if(e.target===ov) fermer(); });
+  const box=_evlEl('div','background:var(--sur);color:var(--tx);border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.3);width:min(560px,100%);max-height:88vh;overflow:auto;padding:16px 18px'); ov.appendChild(box);
+  const dbx=_ntsDropbox(), E=_ntsEtat(_evlListe(), _evlGrilles(), _ntsLire());
+  box.appendChild(_evlEl('div','font-size:18px;font-weight:800', '🔒 Copies des notes'));
+  box.appendChild(_evlEl('div','font-size:13px;color:var(--tx2);margin-bottom:8px', dbx ? 'Dropbox : copie automatique en quittant les évaluations · '+NTS_MAX+' versions par classe' : 'Un fichier CSV par classe, à garder dans un endroit sûr : il contient des noms et des notes'));
+  E.forEach(x=>{ const l=_evlEl('div','display:flex;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--brd);font-size:14px'); l.className='nts-ligne'; box.appendChild(l);
+    l.appendChild(_evlEl('b','width:54px', String(x.cls).toUpperCase())); const t=_evlEl('div','flex:1;min-width:0'); l.appendChild(t);
+    t.appendChild(_evlEl('div','font-weight:700;color:'+(x.ok?'#15803D':'#B91C1C'), x.d ? (x.ok ? 'Sécurisé ' : 'Modifié depuis la copie ')+_ntsQuand(x.d) : 'Jamais sécurisé')); if(x.ou) t.appendChild(_evlEl('div','font-size:12.5px;color:var(--tx2)', x.ou));
+    const b=_evlBtn('Copier','', ()=>_ntsSecuriser([x.cls]), 'Nouvelle copie de '+String(x.cls).toUpperCase()); b.disabled=!!_ntsEnCours; l.appendChild(b); });
+  const bas=_evlEl('div','display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px'); box.appendChild(bas);
+  if(!dbx && window.showDirectoryPicker) bas.appendChild(_evlBtn('📁 Dossier d’export…','margin-right:auto', ()=>chooseExportDirectory()));
+  if(E.length>1) bas.appendChild(_evlBtn('Tout copier','', ()=>_ntsSecuriser(E.map(x=>x.cls)))); bas.appendChild(_evlBtn('Fermer','', fermer));
+  document.body.appendChild(ov);
+}
 function openEvaluations(o){
   o=o||{}; const L=_reuClasses();
   // V11.5.54 — filtres Tout / niveau / classe : une classe passée par l'appelant est choisie ; sinon le filtre est gardé (1er accès : Tout)
@@ -66722,7 +67343,7 @@ function openEvaluations(o){
   pg=_evlEl('div','position:fixed;inset:0;z-index:465;background:var(--bg);color:var(--tx);display:flex;flex-direction:column;font-family:"DM Sans",sans-serif'); pg.id='evl-page';
   document.body.appendChild(pg); _evlRendre();
 }
-function closeEvaluations(){ _evlAnn.evId=''; const pg=document.getElementById('evl-page'); if(pg) pg.remove(); try{ saveS(); }catch(e){} }
+function closeEvaluations(){ _evlAnn.evId=''; const pg=document.getElementById('evl-page'); if(pg) pg.remove(); try{ saveS(); }catch(e){} _ntsQuitter(); }   // V11.6.73 — copie des notes (Dropbox)
 document.addEventListener('keydown', e=>{ if(e.key==='Escape' && document.getElementById('evl-page') && !document.getElementById('evl-pop') && !document.getElementById('evl-com') && !document.getElementById('grt-page')){ closeEvaluations(); } });
 function _evlRendre(){
   const pg=document.getElementById('evl-page'); if(!pg) return; const y=(document.getElementById('evl-corps')||{}).scrollTop||0; pg.textContent='';
@@ -66731,6 +67352,7 @@ function _evlRendre(){
   [['carnet','Carnet'],['evals','Évaluations'],['biblio','Bibliothèque']].forEach(([v,l])=>{ const on=_evl.vue===v; const b=_evlEl('button','font:inherit;font-size:15px;font-weight:'+(on?'800':'700')+';padding:6px 2px;border:none;border-bottom:4px solid '+(on?'#15803D':'transparent')+';background:none;color:'+(on?'var(--tx)':'var(--tx2)')+';cursor:pointer',l); b.type='button'; b.className='evl-onglet'+(on?' act':''); b.onclick=()=>{ _evl.vue=v; _evl.saisie=false; _evlRendre(); }; hd.appendChild(b); });
   hd.appendChild(_evlEl('span','flex:1'));
   { const b=_evlBtn('🎯 Bilan compétences','border:2px solid #0F766E;color:#0F766E', ()=>{ const e=_evlListe().find(x=>x.id===_evl.evId); openBilanCompetences(_evl.cls || (e ? e.cls : '')); }, 'Analyse › Bilan compétences : cours et évaluations (grilles reliées)'); b.id='evl-bilan-comp'; hd.appendChild(b); }   // V11.5.69
+  { const b=_evlBtn('','', _ntsClic); b.id='evl-secu'; hd.appendChild(b); try{ _ntsBoutonMaj(); }catch(e){} }   // V11.6.73
   hd.appendChild(_evlBtn('✕','', closeEvaluations, 'Fermer'));
   if(!_evl.saisie && _evl.vue!=='analyse') pg.appendChild(_evlBarreFiltres());
   if(!(_evl.saisie && _evl.vue==='evals')) _evlAnn.evId='';   // V11.6.59 — Ctrl+Z : pile propre à une saisie   // V11.5.54 — Tout / niveaux / classes
@@ -66830,7 +67452,7 @@ function _evlRattrapRecap(verifs, classes, infoDe, ordreDe){
 function _evlRattrapDonnees(){
   const Cf=_evlClassesFiltre(_reuClasses(), _evl.niv, _evl.cls);
   Cf.forEach(c=>{ try{ _evalVerifsResync(c); }catch(e){} });
-  const info=(g)=>{ try{ const seq=(getProgression(g.lv)||[]).find(s=>s && s.id===g.seqId); /* V11.5.99 — « 3e » (avant : « 3 », jamais trouvé) */ const ev=seq && (seq.evals||[]).find(e=>e && e.id===g.evalId);
+  const info=(g)=>{ try{ const tp=_evalPropreTitre(g.evalId); if(tp) return {titre:tp}; const seq=(getProgression(g.lv)||[]).find(s=>s && s.id===g.seqId); /* V11.5.99 — « 3e » (avant : « 3 », jamais trouvé) */ const ev=seq && (seq.evals||[]).find(e=>e && e.id===g.evalId);
       if(ev) return {titre:ev.titre||ev.contenu||(seq.titre ? 'Évaluation · '+seq.titre : ''), type:(typeof _evalTypeLabel==='function') ? _evalTypeLabel(ev) : ''};
       if(seq && seq.evalContenu) return {titre:seq.evalContenu}; }catch(e){} return null; };
   const ordre=(cls, u)=>{ const L=((S.cl && S.cl[cls] && S.cl[cls].students)||[]), i=L.indexOf(u); return i<0 ? 9999 : i; };
@@ -80520,6 +81142,18 @@ function _repAppliquer(st, ops){
         else if(op.store==='participations'){ if(+op.val>+cur){ M[op.uid]=+op.val; r='ajouté'; } else r='déjà présent'; }
         else r='déjà une valeur';
         if(Object.keys(M).length) st[op.store][op.key]=M;
+      } else if(op && op.type==='evl' && op.ev && op.ev.id){   // V11.6.74 — évaluation entière, avec sa grille
+        if(!Array.isArray(st.evaluations)) st.evaluations=[];
+        if(st.evaluations.some(e=>e && e.id===op.ev.id)) r='déjà présent';
+        else { const g=op.grille; if(g && g.id){ if(!Array.isArray(st.evlGrilles)) st.evlGrilles=[]; if(!st.evlGrilles.some(x=>x && x.id===g.id)) st.evlGrilles.push(cp(g)); }
+          st.evaluations.push(cp(op.ev)); r='ajouté'; }
+      } else if(op && op.type==='evlres' && op.evId && op.cle && (op.champ==='res' || op.champ==='resG') && !_repVide(op.val)){   // V11.6.74 — résultat d'un élève (ou d'un groupe)
+        const ex=(Array.isArray(st.evaluations) ? st.evaluations : []).find(e=>e && e.id===op.evId);
+        if(!ex) r='évaluation absente';
+        else { if(!ex[op.champ] || typeof ex[op.champ]!=='object') ex[op.champ]={}; const M=ex[op.champ], cur=M[op.cle];
+          if(JSON.stringify(cur)===JSON.stringify(op.val)) r='déjà présent';
+          else if(op.remplacer || !_ntsRempli(cur)){ const y=_ntsRempli(cur); M[op.cle]=cp(op.val); ex.maj=Date.now(); r=y ? 'rétabli' : 'ajouté'; }
+          else r='déjà une valeur'; }
       }
     }catch(e){ r='ignoré'; }
     R.push({op, r});
@@ -80559,8 +81193,9 @@ function _repOuvrir(p, nom){
    différence cochée REMPLACE la valeur actuelle (op remplacer). Avant d'écrire : copie de
    l'état actuel (Dropbox « avant-reintroduction », sinon export téléchargé). */
 const _SVG_RE_SLOT=/^(\d{4}-\d{2}-\d{2})_(\d{2}:\d{2})$/;
+const _SVG_MAX_LUES=12;
 const _SVG_CATS=['seance','contenu','taf','commentaire','statutsCours','obsCours','participations','avtNiveaux'];
-const _SVG_LIB={seance:'Séance', contenu:'Contenu', taf:'TAF', commentaire:'Commentaire', statutsCours:'Statut', obsCours:'Observation', participations:'Participation', avtNiveaux:'Avertissement'};
+const _SVG_LIB={seance:'Séance', contenu:'Contenu', taf:'TAF', commentaire:'Commentaire', statutsCours:'Statut', obsCours:'Observation', participations:'Participation', avtNiveaux:'Avertissement', evaluation:'Évaluation', note:'Note'};
 /** Texte comparable (lignes nettoyées, vides retirées). Pure. */
 function _svgTexte(v){ return String(v==null ? '' : v).replace(/\r/g,'').split('\n').map(x=>x.trim()).filter(Boolean).join('\n'); }
 /** Accepte un export (S brut), {data:S} ou une chaîne JSON ; null si ce n'est pas une sauvegarde. Pure. */
@@ -80621,6 +81256,65 @@ function _svgComparer(ancien, actuel){
   });
   return L.sort((p,q)=>q.slot.localeCompare(p.slot) || p.bucket.localeCompare(q.bucket) || _SVG_CATS.indexOf(p.cat)-_SVG_CATS.indexOf(q.cat) || p.uid.localeCompare(q.uid));
 }
+/* ── V11.6.74 — lot 2 : évaluations dans la comparaison, 📖 Parcourir, 📈 Suivre un cours (maquette validée le 25/12) ── */
+/** Résultat d'un élève en clair : code ou note, points par question, niveaux, commentaire. Pure. */
+function _svgResTexte(ev, g, r){
+  const P=[], G=_evlGrilleEv(ev, g), PQ=_evlParQuestion(ev, G); let R={}; try{ R=_evlResultat(Object.assign({}, ev, {res:{x:r}}), g, 'x', ''); }catch(e){}
+  if(r.code) P.push(r.code); else if(R.note!=null) P.push(_evlFmt(R.note)+' / '+_evlFmt(ev.bareme||20));
+  if(PQ){ const q=(G.questions||[]).map((x,k)=>(r.nr && r.nr[x.id]) ? _evlNomQ(x,k)+' NR' : ((r.pts && r.pts[x.id]!=null && r.pts[x.id]!=='') ? _evlNomQ(x,k)+' '+_evlFmt(r.pts[x.id]) : '')).filter(Boolean); if(q.length) P.push(q.join(', ')); }
+  else if(r.niv && G){ const c=(G.criteres||[]).filter(x=>r.niv[x.id]!=null && Number(r.niv[x.id])>=0).map(x=>x.l+' '+r.niv[x.id]); if(c.length) P.push(c.join(', ')); }
+  if(r.com) P.push('💬 '+r.com); return P.join(' · ')||'réglages de l’élève';
+}
+/** Écarts des évaluations, même forme que _svgComparer (id 'evl|…', cat 'evaluation' ou 'note'). regl : réglages changés depuis. Pure. */
+function _svgComparerEvals(ancien, actuel){
+  const M=st=>{ const o={}; ((st && Array.isArray(st.evaluations)) ? st.evaluations : []).forEach(e=>{ if(e && e.id) o[e.id]=e; }); return o; };
+  const A=M(ancien), B=M(actuel), L=[], cp=v=>JSON.parse(JSON.stringify(v)), gr=(st, e)=>((st && st.evlGrilles)||[]).find(g=>g && g.id===e.grilleId)||null;
+  const nb=e=>{ const n=['res','resG'].reduce((t,ch)=>t+Object.keys(e[ch]||{}).filter(k=>_ntsRempli(e[ch][k])).length, 0); return n ? n+' résultat'+(n>1?'s':'') : 'aucun résultat'; };
+  new Set(Object.keys(A).concat(Object.keys(B))).forEach(id=>{ const a=A[id], b=B[id], ref=b||a;
+    const base={id:'evl|'+id, evId:id, slot:(ref.date||'0000-00-00')+'_00:00', bucket:String(ref.cls||''), titre:String(ref.titre||'Évaluation'), regl:''};
+    if(!a || !b){ L.push(Object.assign(base, {k:'evaluation', cat:'evaluation', uid:'', t:a ? 'perdu' : 'nouveau', a:a ? base.titre+' : '+nb(a) : null, b:b ? base.titre+' : '+nb(b) : null, op:a ? {type:'evl', ev:cp(a), grille:cp(gr(ancien, a))} : null})); return; }
+    if((Number(a.bareme)||20)!==(Number(b.bareme)||20)) base.regl='barème '+_evlFmt(Number(a.bareme)||20)+' → '+_evlFmt(Number(b.bareme)||20);
+    else if(a.grilleId!==b.grilleId || a.mode!==b.mode || !!a.parQuestion!==!!b.parQuestion || JSON.stringify(a.qPts||{})!==JSON.stringify(b.qPts||{})) base.regl='grille ou points modifiés';
+    ['res','resG'].forEach(ch=>{ const X=a[ch]||{}, Y=b[ch]||{};
+      new Set(Object.keys(X).concat(Object.keys(Y))).forEach(u=>{ const x=_ntsRempli(X[u]) ? X[u] : null, y=_ntsRempli(Y[u]) ? Y[u] : null; if(!x && !y) return;
+        const t=!y ? 'perdu' : (!x ? 'nouveau' : (JSON.stringify(_evlAnnNet(x))===JSON.stringify(_evlAnnNet(y)) ? '' : 'diff')); if(!t) return; const p=ch==='resG' ? 'Groupe : ' : '';
+        L.push(Object.assign({}, base, {k:ch+':'+u, cat:'note', uid:ch==='res' ? u : '', t, a:x ? p+_svgResTexte(a, gr(ancien, a), x) : null, b:y ? p+_svgResTexte(b, gr(actuel, b), y) : null,
+          op:x ? Object.assign({type:'evlres', evId:id, champ:ch, cle:u, val:cp(x)}, t==='diff' ? {remplacer:true} : {}) : null})); }); }); });
+  return L.sort((p,q)=>q.slot.localeCompare(p.slot) || p.bucket.localeCompare(q.bucket) || p.id.localeCompare(q.id));
+}
+/** Tous les écarts : évaluations d'abord, puis cours. */
+function _svgLignes(a, b){ return _svgComparerEvals(a, b).concat(_svgComparer(a, b)); }
+/** Cochées au départ : les perdus, sauf notes d'une évaluation dont les réglages ont changé. Pure. */
+function _svgCochesDefaut(L){ return new Set((L||[]).map((l,i)=>l.t==='perdu' && !l.regl ? i : -1).filter(i=>i>=0)); }
+/** Lignes réintroduites : cochées ET visibles (en mode conflit : toutes les cochées, rien n'est laissé de côté). Pure hors E. */
+function _svgVisees(E, auj){ if(E.choix && E.choix.conflit) return new Set(E.coches); return new Set(_svgFiltrer(E, auj).map(x=>x.i).filter(i=>E.coches.has(i))); }
+/** Une classe d'après le seau. Pure. */
+function _svgClasseDe(bucket){ return String(bucket||'').split('|')[0].replace(/^grp:.*/,'groupes'); }
+/** État réduit à un cours (pour garder peu de choses en mémoire). Pure. */
+function _svgMini(st, slot, bucket){
+  const o={seances:{}}, k=slot+'|'+bucket; st=st||{};
+  ['statutsCours','obsCours','participations','avtNiveaux'].forEach(m=>{ const v=(st[m]||{})[k]; o[m]={}; if(v) o[m][k]=v; });
+  const L=((st.seances||{})[bucket]||[]); o.seances[bucket]=(Array.isArray(L) ? L : []).filter(x=>x && x.slotKey===slot);
+  return JSON.parse(JSON.stringify(o));
+}
+/** Situation d'un cours de la sauvegarde aujourd'hui : 'ok' | 'absent' | 'perdu' | 'diff' | 'nouveau'. Pure. */
+function _svgEtatCours(id, lignes){ const L=(lignes||[]).filter(l=>l.id===id); if(!L.length) return 'ok'; if(L.some(l=>l.cat==='seance' && l.t==='perdu')) return 'absent'; if(L.some(l=>l.t==='perdu')) return 'perdu'; return L.some(l=>l.t==='diff') ? 'diff' : 'nouveau'; }
+const _SVG_COLS=[['seance','Séance'],['contenu','Contenu'],['taf','TAF'],['commentaire','Comment.'],['statutsCours','Statuts'],['obsCours','Observ.'],['participations','Particip.'],['avtNiveaux','Avert.']];
+/** Résumé d'un cours, colonne par colonne : {n, txt, sig} ; cles = données présentes. Pure. */
+function _svgResume(mini, id){
+  const c=_svgCours(mini)[id], E=c ? c.E : {}, R={cles:Object.keys(E), col:{}};
+  _SVG_COLS.forEach(([cat],i)=>{ const L=Object.keys(E).filter(k=>E[k].cat===cat).sort(); let n=L.length, txt=String(n);
+    if(cat==='seance') txt=n ? 'enregistrée' : 'absente'; else if(i<4){ n=n ? E[L[0]].cmp.split('\n').length : 0; txt=n ? n+' ligne'+(n>1?'s':'') : 'absent'; }
+    R.col[cat]={n, txt, sig:JSON.stringify(L.map(k=>[k, E[k].cmp]))}; });
+  return R;
+}
+/** Où la perte s'est produite. rangs : du plus récent (aujourd'hui) au plus ancien, {cles}. Rend i (dernier rang qui a encore une donnée perdue) ou 0. Pure. */
+function _svgPerte(rangs){ if(!rangs.length) return 0; const auj=new Set(rangs[0].cles); for(let i=1;i<rangs.length;i++) if(rangs[i].cles.some(k=>!auj.has(k))) return i; return 0; }
+/** Au plus max éléments, répartis, premier et dernier compris. Pure. */
+function _svgRepartir(L, max){ if(L.length<=max) return L.slice(); const o=[]; for(let i=0;i<max;i++) o.push(L[Math.round(i*(L.length-1)/(max-1))]); return o; }
+/** Sauvegardes à lire pour un cours : la dernière de chaque jour depuis la date du cours. F du plus récent au plus ancien. Pure. */
+function _svgALire(F, slot, max){ const d0=new Date(slot.slice(0,10)+'T00:00:00').getTime(), vus={}; return _svgRepartir((F||[]).filter(f=>{ if(!(f.quand>=d0)) return false; const j=new Date(f.quand).toDateString(); if(vus[j]) return false; vus[j]=1; return true; }), max); }
+
 /** Nom d'un fichier de /backups → {quand (ms), lib}. Pure. */
 function _svgInfoFichier(nom){
   const m=/(\d{4})(\d{2})(\d{2})(?:-(\d{2})(\d{2}))?-?(.*?)(\.json)?$/i.exec(String(nom||''));
@@ -80651,7 +81345,7 @@ function _svgOuvrir(opts){
   opts=opts||{};
   try{ closePlusMenu(); }catch(e){}
   let ov=document.getElementById('svg-ov'); if(ov) ov.remove();
-  _svgEtat={liste:null, choix:null, lignes:[], coches:new Set(), voir:{perdu:true, diff:true, nouveau:!!opts.conflit}, cls:'', per:'tout', cat:'', limite:60,
+  _svgEtat={liste:null, choix:null, lignes:[], coches:new Set(), voir:{perdu:true, diff:true, nouveau:!!opts.conflit}, cls:'', per:'tout', cat:'', limite:60, vue:'comparer', ouverts:new Set(), pCls:'', pMois:'', pId:'', suivi:null,
     conflit:opts.conflit||null, resync:opts.resync||null, provLabel:opts.provLabel||'Dropbox'};
   ov=_svgEl('div','position:fixed;inset:0;z-index:450;background:rgba(0,0,0,.42);display:flex;align-items:center;justify-content:center;padding:12px');
   ov.id='svg-ov';
@@ -80659,15 +81353,17 @@ function _svgOuvrir(opts){
   const win=_svgEl('div','background:var(--sur);color:var(--tx);border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.3);width:min(1100px,100%);height:min(720px,100%);display:flex;flex-direction:column;overflow:hidden');
   const hd=_svgEl('div','display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--brd)');
   hd.appendChild(_svgEl('div','font-size:15px;font-weight:700;flex:1', opts.conflit ? '⚠️ Conflit : comparer '+(opts.provLabel||'Dropbox')+' et cet appareil' : '🕰️ Explorer les sauvegardes'));
+  if(!opts.conflit){ const tb=_svgEl('div','display:flex;gap:2px;flex-wrap:wrap'); tb.id='svg-onglets'; hd.appendChild(tb);   // V11.6.74
+    [['comparer','⚖ Comparer'],['parcourir','📖 Parcourir'],['suivre','📈 Suivre un cours']].forEach(([v,l])=>{ const b=_svgEl('button','border:0;background:none;color:var(--tx);font:inherit;font-size:13.5px;padding:7px 11px;cursor:pointer', l); b.type='button'; b.dataset.v=v; b.onclick=()=>_svgVue(v); tb.appendChild(b); }); }
   const x=_svgEl('button','border:0;background:none;font-size:18px;color:var(--tx2);cursor:pointer','✕'); x.title='Fermer'; x.onclick=_svgFermer; hd.appendChild(x);
-  const bd=_svgEl('div','flex:1;display:grid;grid-template-columns:minmax(200px,270px) 1fr;min-height:0');
+  const bd=_svgEl('div','flex:1;display:grid;grid-template-columns:minmax(200px,270px) 1fr;min-height:0'); bd.id='svg-corps';
   const lst=_svgEl('div','border-right:1px solid var(--brd);overflow:auto;background:var(--sur2);min-height:0'); lst.id='svg-liste';
   const main=_svgEl('div','display:flex;flex-direction:column;min-width:0;min-height:0'); main.id='svg-main';
   bd.appendChild(lst); bd.appendChild(main); win.appendChild(hd); win.appendChild(bd); ov.appendChild(win);
   document.body.appendChild(ov);
   ov._esc=(e)=>{ if(e.key==='Escape' && !document.querySelector('#mbg.open')) _svgFermer(); };
   document.addEventListener('keydown', ov._esc);
-  _svgRendreListe(); _svgRendreMain();
+  _svgVue('comparer'); _svgRendreListe();
   if(opts.conflit) _svgChoisirConflit();
   _svgChargerDropbox();
 }
@@ -80680,7 +81376,7 @@ async function _svgChargerDropbox(){
     const ent=await window.PCDropbox._listFolder('/backups', true);
     const F=(ent||[]).filter(e=>e && e['.tag']==='file' && /\.json$/i.test(e.name||'')).map(e=>Object.assign({path:e.path_display||e.path_lower, nom:e.name, taille:e.size||0}, _svgInfoFichier(e.name)));
     F.sort((a,b)=>b.quand-a.quand || String(b.nom).localeCompare(String(a.nom)));
-    if(_svgEtat===E){ E.liste={F}; _svgRendreListe(); }
+    if(_svgEtat===E){ E.liste={F}; _svgRendreListe(); if(E.vue==='suivre') _svgRendreMain(); }
   }catch(e){ if(_svgEtat===E){ E.liste={err:String(e && e.message || e)}; _svgRendreListe(); } }
 }
 function _svgRendreListe(){
@@ -80729,14 +81425,89 @@ function _svgRendreListe(){
     lst.appendChild(it);
   });
 }
+/** Onglet affiché. */
+function _svgVue(v){
+  const E=_svgEtat; if(!E) return; E.vue=v;
+  document.querySelectorAll('#svg-onglets button').forEach(b=>{ const on=b.dataset.v===v; b.style.fontWeight=on ? '800' : '600'; b.style.boxShadow=on ? 'inset 0 -3px 0 var(--acc)' : 'none'; b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+  const c=document.getElementById('svg-corps'), l=document.getElementById('svg-liste'); if(l) l.style.display=v==='suivre' ? 'none' : ''; if(c) c.style.gridTemplateColumns=v==='suivre' ? '1fr' : 'minmax(200px,270px) 1fr';
+  _svgRendreMain();
+}
+function _svgSel(opts, val, set, id){ const s=_svgEl('select','font:inherit;font-size:13px;font-weight:600;padding:6px 8px;border:1.5px solid var(--brd);border-radius:8px;background:var(--sur);color:var(--tx);max-width:100%'); s.id=id; opts.forEach(([v,l])=>s.appendChild(new Option(l, v))); s.value=val; s.onchange=()=>{ set(s.value); _svgRendreMain(); }; return s; }
+function _svgJour(slot){ return new Date(slot.slice(0,10)+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short', day:'2-digit', month:'2-digit'})+' · '+slot.slice(11).replace(':','h'); }
+function _svgQuand(q){ const d=new Date(q); return d.toLocaleDateString('fr-FR',{weekday:'short', day:'2-digit', month:'2-digit'})+' · '+d.toLocaleTimeString('fr-FR',{hour:'2-digit', minute:'2-digit'}); }
+function _svgLibClasse(c){ return c==='groupes' ? 'Groupes inter-classes' : c.toUpperCase(); }
+/** Opérations qui remettent un cours comme dans l'état donné (perdus, puis différences). */
+function _svgOpsCours(anc, id){ const p=id.indexOf('|'), slot=id.slice(0,p), bucket=id.slice(p+1), L=_svgComparer(_svgMini(anc, slot, bucket), _svgMini(S, slot, bucket)).filter(l=>l.op); return _svgOps({lignes:L, coches:new Set(L.map((l,i)=>i)), choix:{S:anc}}); }
+function _svgBtnOk(t, fn){ const b=_svgEl('button','font:inherit;font-size:13px;font-weight:700;padding:8px 14px;border:0;border-radius:8px;background:#16A34A;color:#fff;cursor:pointer', t); b.type='button'; b.onclick=fn; return b; }
+/** 📖 Parcourir : les cours d'une sauvegarde, à lire comme ils étaient. */
+function _svgRendreParcourir(E, main){
+  const C=E.choix, T=_svgCours(C.S), ids=Object.keys(T), cl=[...new Set(ids.map(i=>_svgClasseDe(T[i].bucket)))].sort((a,b)=>a.localeCompare(b,'fr',{numeric:true}));
+  if(!ids.length){ main.appendChild(_svgEl('div','margin:auto;color:var(--tx2);font-size:13px;padding:24px','Aucun cours dans cette sauvegarde.')); return; }
+  if(cl.indexOf(E.pCls)<0) E.pCls=cl[0]; const deC=ids.filter(i=>_svgClasseDe(T[i].bucket)===E.pCls), mois=[...new Set(deC.map(i=>T[i].slot.slice(0,7)))].sort().reverse(); if(mois.indexOf(E.pMois)<0) E.pMois=mois[0];
+  const L=deC.filter(i=>T[i].slot.slice(0,7)===E.pMois).sort((a,b)=>T[b].slot.localeCompare(T[a].slot) || a.localeCompare(b)); if(L.indexOf(E.pId)<0) E.pId=L[0];
+  const w=_svgEl('div','flex:1;display:grid;grid-template-columns:minmax(210px,310px) 1fr;min-height:0'); main.appendChild(w);
+  const g=_svgEl('div','border-right:1px solid var(--brd);overflow:auto;min-height:0'); g.id='svg-p-liste'; w.appendChild(g);
+  const f=_svgEl('div','display:flex;gap:6px;flex-wrap:wrap;padding:8px;position:sticky;top:0;background:var(--sur)'); g.appendChild(f);
+  f.appendChild(_svgSel(cl.map(c=>[c,_svgLibClasse(c)]), E.pCls, v=>{ E.pCls=v; E.pId=''; }, 'svg-p-cls'));
+  f.appendChild(_svgSel(mois.map(m=>[m, new Date(m+'-15T12:00:00').toLocaleDateString('fr-FR',{month:'long', year:'numeric'})]), E.pMois, v=>{ E.pMois=v; E.pId=''; }, 'svg-p-mois'));
+  const ET={ok:['identique','var(--tx2)','transparent'], absent:['absent aujourd’hui','#991B1B','#FEE2E2'], perdu:['données perdues','#991B1B','#FEE2E2'], diff:['différent','#92400E','#FEF3C7'], nouveau:['complété depuis','#166534','#DCFCE7']};
+  L.forEach(i=>{ const c=T[i], on=i===E.pId, e=ET[_svgEtatCours(i, E.lignes)], b=_svgEl('button','display:block;width:100%;text-align:left;font:inherit;color:var(--tx);border:0;border-top:1px solid var(--brd);border-left:4px solid '+(on ? 'var(--acc)' : 'transparent')+';padding:8px 10px;cursor:pointer;background:'+(on ? 'var(--sur2)' : 'var(--sur)'));
+    b.type='button'; b.className='svg-p-cours'; b.dataset.id=i; const h=_svgEl('div','display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:13px'); h.appendChild(_svgEl('b','', _svgJour(c.slot))); h.appendChild(_svgEl('span','font-size:11.5px;font-weight:700;border-radius:5px;padding:1px 6px;color:'+e[1]+';background:'+e[2], e[0])); b.appendChild(h);
+    b.appendChild(_svgEl('div','font-size:12.5px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis', (c.bucket===E.pCls ? '' : _svgPortee(c.bucket, C.S)+' · ')+(c.E.contenu ? c.E.contenu.cmp.split('\n')[0] : (c.E.seance ? 'séance sans contenu' : 'sans séance enregistrée'))));
+    b.onclick=()=>{ E.pId=i; const y=g.scrollTop; _svgRendreMain(); const n=document.getElementById('svg-p-liste'); if(n) n.scrollTop=y; }; g.appendChild(b); });
+  const c=T[E.pId], X=Object.keys(c.E).map(k=>c.E[k]), r=_svgEl('div','display:flex;flex-direction:column;min-width:0;min-height:0'); w.appendChild(r);
+  const lec=_svgEl('div','flex:1;overflow:auto;padding:14px 18px;font-size:14px;line-height:1.5'); lec.id='svg-p-lecture'; r.appendChild(lec); lec.appendChild(_svgEl('div','font-size:18px;font-weight:800', _svgPortee(c.bucket, C.S)+' · '+_svgJour(c.slot)));
+  const bloc=(t, x)=>{ lec.appendChild(_svgEl('div','font-size:12.5px;font-weight:800;color:var(--tx2);margin-top:12px', t)); lec.appendChild(_svgEl('div','white-space:pre-wrap;word-break:break-word', x)); };
+  if(!c.E.seance) bloc('Séance','non enregistrée'); [['contenu','Contenu'],['taf','Travail à faire'],['commentaire','Commentaire']].forEach(([k,t])=>{ if(c.E[k]) bloc(t, c.E[k].cmp); });
+  ['statutsCours','obsCours','participations','avtNiveaux'].forEach(k=>{ const V=X.filter(e=>e.cat===k); if(V.length) bloc(_SVG_LIB[k]+(V.length>1?'s':'')+' · '+V.length, V.map(e=>_svgValeur({cat:k, uid:e.uid}, e.cmp, C.S)).sort((a,b)=>a.localeCompare(b,'fr')).join('\n')); });
+  const ft=_svgEl('div','display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--brd)'); r.appendChild(ft);
+  const s=_svgEl('button','font-size:13px;padding:8px 14px','📈 Suivre ce cours'); s.type='button'; s.className='bs'; s.id='svg-p-suivre'; s.onclick=()=>_svgVue('suivre'); ft.appendChild(s);
+  const ops=_svgOpsCours(C.S, E.pId); if(ops.length){ const b=_svgBtnOk('↩ Réintroduire ce cours ('+ops.length+')', ()=>_svgReintroduire(ops)); b.id='svg-p-ok'; ft.appendChild(b); }
+}
+/** Lit les sauvegardes demandées ; seul le cours suivi est gardé en mémoire. */
+async function _svgLire(E, F){
+  const Z=E.suivi, id=Z.id, p=id.indexOf('|'), slot=id.slice(0,p), bucket=id.slice(p+1); Z.total=F.length; Z.fait=0; _svgRendreMain();
+  for(const f of F){
+    try{ const st=(E.choix && E.choix.path===f.path && E.choix.S) || _svgLireEtat(await window.PCDropbox._download(f.path)); Z.lus[f.path]=st ? {f, mini:_svgMini(st, slot, bucket)} : {f, err:true}; }catch(e){ Z.lus[f.path]={f, err:true}; }
+    if(_svgEtat!==E || E.suivi!==Z) return; Z.fait++; if(E.vue==='suivre') _svgRendreMain();
+  }
+  Z.total=0; if(E.vue==='suivre') _svgRendreMain();
+}
+/** 📈 Suivre un cours : le même cours à travers les sauvegardes. */
+function _svgRendreSuivre(E, main){
+  const vide=t=>main.appendChild(_svgEl('div','margin:auto;color:var(--tx2);font-size:14px;padding:24px;text-align:center;line-height:1.5', t)), LL=E.liste||{};
+  if(LL.off){ vide('Suivre un cours demande Dropbox : c’est lui qui garde les sauvegardes successives.'); return; } if(LL.charge || !E.liste){ vide('⏳ Lecture de la liste des sauvegardes…'); return; } if(LL.err){ vide('Liste Dropbox impossible : '+LL.err); return; }
+  const T=Object.assign({}, _svgCours(S), E.choix && E.choix.S ? _svgCours(E.choix.S) : {}), ids=Object.keys(T), cl=[...new Set(ids.map(i=>_svgClasseDe(T[i].bucket)))].sort((a,b)=>a.localeCompare(b,'fr',{numeric:true})); if(!ids.length){ vide('Aucun cours à suivre.'); return; }
+  if(cl.indexOf(E.pCls)<0) E.pCls=cl[0]; const L=ids.filter(i=>_svgClasseDe(T[i].bucket)===E.pCls).sort((a,b)=>T[b].slot.localeCompare(T[a].slot) || a.localeCompare(b)); if(L.indexOf(E.pId)<0) E.pId=L[0];
+  const id=E.pId, slot=T[id].slot, bucket=T[id].bucket; if(!E.suivi || E.suivi.id!==id) E.suivi={id, lus:{}, total:0, fait:0}; const Z=E.suivi;
+  const bar=_svgEl('div','display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--brd)'); main.appendChild(bar);
+  bar.appendChild(_svgSel(cl.map(c=>[c,_svgLibClasse(c)]), E.pCls, v=>{ E.pCls=v; E.pId=''; E.pMois=''; }, 'svg-s-cls'));
+  bar.appendChild(_svgSel(L.map(i=>[i, _svgJour(T[i].slot)+(T[i].bucket===E.pCls ? '' : ' · '+_svgPortee(T[i].bucket, E.choix && E.choix.S))]), id, v=>{ E.pId=v; E.pMois=''; }, 'svg-s-cours'));
+  const lus=Object.keys(Z.lus).map(k=>Z.lus[k]), ok=lus.filter(x=>x.mini).sort((a,b)=>b.f.quand-a.f.quand), mo=F=>{ const o=F.reduce((t,f)=>t+(f.taille||0),0)/1048576; return o<1 ? 'moins de 1 Mo' : Math.round(o)+' Mo'; };
+  if(Z.total){ const p=_svgEl('b','font-size:13px','⏳ '+Z.fait+' / '+Z.total+' sauvegardes lues'); p.id='svg-s-prog'; bar.appendChild(p); }
+  else if(!lus.length){ const F=_svgALire(LL.F, slot, _SVG_MAX_LUES);
+    if(F.length){ const b=_svgBtnOk('Lire '+F.length+' sauvegarde'+(F.length>1?'s':'')+' ('+mo(F)+')', ()=>_svgLire(E, F)); b.id='svg-s-lire'; bar.appendChild(b); vide('Une sauvegarde par jour depuis ce cours'+(F.length>=_SVG_MAX_LUES ? ' ('+_SVG_MAX_LUES+' au plus, réparties)' : '')+'.'); } else vide('Aucune sauvegarde depuis la date de ce cours.'); return; }
+  const nE=lus.length-ok.length; bar.appendChild(_svgEl('span','margin-left:auto;font-size:13px;color:var(--tx2)', ok.length+' sauvegarde'+(ok.length>1?'s':'')+' lue'+(ok.length>1?'s':'')+(nE ? ' · '+nE+' illisible'+(nE>1?'s':'') : '')));
+  const R=[{q:0, lib:'Aujourd’hui', s:'', R:_svgResume(_svgMini(S, slot, bucket), id)}].concat(ok.map(x=>({q:x.f.quand, lib:_svgQuand(x.f.quand), s:x.f.lib, mini:x.mini, R:_svgResume(x.mini, id)}))), k=_svgPerte(R.map(x=>x.R));
+  const z=_svgEl('div','flex:1;overflow:auto;padding:12px 14px;min-height:0'); main.appendChild(z);
+  if(!Z.total && ok.length){ const m=_svgEl('div','border-radius:9px;padding:10px 13px;font-size:14px;font-weight:700;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;'+(k ? 'background:#FEE2E2;color:#7F1D1D' : 'background:#DCFCE7;color:#14532D')); m.id='svg-s-bilan'; z.appendChild(m);
+    m.appendChild(_svgEl('span','flex:1', k ? (k===1 ? 'Disparu depuis le '+R[1].lib : 'Disparu entre le '+R[k].lib+' et le '+R[k-1].lib) : 'Rien n’a disparu de ce cours dans les sauvegardes lues.'));
+    if(k){ const haut=k===1 ? Infinity : R[k-1].q, E2=_svgRepartir((LL.F||[]).filter(f=>f.quand>R[k].q && f.quand<haut && !Z.lus[f.path]), _SVG_MAX_LUES); if(E2.length){ const b=_svgEl('button','font-size:13px;padding:6px 12px','🔍 Préciser ('+E2.length+' de plus, '+mo(E2)+')'); b.type='button'; b.className='bs'; b.id='svg-s-preciser'; b.onclick=()=>_svgLire(E, E2); m.appendChild(b); } } }
+  const tw=_svgEl('div','overflow-x:auto'); z.appendChild(tw); const t=_svgEl('table','border-collapse:separate;border-spacing:0;width:100%;font-size:13px'); t.id='svg-s-table'; tw.appendChild(t);
+  const cel=(tr, tag, css, x)=>{ const c=_svgEl(tag,'padding:7px 6px;border-bottom:1px solid var(--brd);text-align:center;'+css, x); tr.appendChild(c); return c; }, h=_svgEl('tr'); t.appendChild(h); cel(h,'th','text-align:left;border-bottom-width:2px','Sauvegarde'); _SVG_COLS.forEach(c=>cel(h,'th','border-bottom-width:2px',c[1])); cel(h,'th','border-bottom-width:2px','');
+  R.forEach((x,i)=>{ const tr=_svgEl('tr'); t.appendChild(tr); const a=cel(tr,'th','text-align:left;white-space:nowrap', x.lib); if(x.s) a.appendChild(_svgEl('div','font-size:12px;font-weight:400;color:var(--tx2)', x.s)); const av=R[i+1];
+    _SVG_COLS.forEach(([c])=>{ const v=x.R.col[c], o=av && av.R.col[c], ch=!!o && o.sig!==v.sig, moins=ch && v.n<o.n; const y=cel(tr,'td',ch ? 'font-weight:800;color:'+(moins ? '#991B1B' : '#166534')+';background:'+(moins ? '#FEE2E2' : '#DCFCE7') : '', v.txt); if(ch) y.dataset.ch=moins ? 'perdu' : 'modif'; });
+    const d=cel(tr,'td','',''); if(x.mini && !Z.total){ const ops=_svgOpsCours(x.mini, id); if(ops.length){ const b=_svgEl('button','font-size:13px;padding:6px 10px;white-space:nowrap','↩ Reprendre ('+ops.length+')'); b.type='button'; b.className='bs svg-s-rep'; b.title='Remettre ce cours comme dans cette sauvegarde'; b.onclick=()=>_svgReintroduire(ops); d.appendChild(b); } } });
+  const lg=_svgEl('div','display:flex;gap:14px;font-size:12.5px;color:var(--tx2);margin-top:8px'); z.appendChild(lg); [['#DCFCE7','ajouté ou modifié'],['#FEE2E2','en moins']].forEach(([c,l])=>{ const s=_svgEl('span'); s.appendChild(_svgEl('span','display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px;border:1px solid var(--brd);background:'+c)); s.appendChild(document.createTextNode(l)); lg.appendChild(s); });
+}
 /** Sauvegarde choisie : lecture, comparaison, perdus cochés d'office. */
 function _svgChoisir(c){
   const E=_svgEtat; if(!E) return;
   const st=c.S ? c.S : _svgLireEtat(c.texte);
   if(!st){ E.choix={path:c.path, nom:c.nom, err:'Ce fichier ne ressemble pas à une sauvegarde PlanClasse.'}; _svgRendreListe(); _svgRendreMain(); return; }
   E.choix={path:c.path, nom:c.nom, quand:(c.path || c.conflit ? c.quand : (st.syncMeta && st.syncMeta.updatedAt) || c.quand), lib:c.lib, S:st, conflit:!!c.conflit};
-  E.lignes=_svgComparer(st, S);
-  E.coches=new Set(E.lignes.map((l,i)=>l.t==='perdu' ? i : -1).filter(i=>i>=0));
+  E.lignes=_svgLignes(st, S);
+  E.coches=_svgCochesDefaut(E.lignes);
   E.limite=60;
   _svgRendreListe(); _svgRendreMain();
 }
@@ -80744,7 +81515,7 @@ function _svgChoisir(c){
 function _svgFiltrer(E, aujourdhui){
   const lim=E.per==='7' ? 7 : E.per==='30' ? 30 : 0;
   let d0=''; if(lim){ const d=new Date(aujourdhui||Date.now()); d.setDate(d.getDate()-lim); d0=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
-  const G={seances:['seance','contenu','taf','commentaire']};
+  const G={seances:['seance','contenu','taf','commentaire'], evals:['evaluation','note']};
   return E.lignes.map((l,i)=>({l,i})).filter(({l})=>E.voir[l.t]
     && (!E.cls || l.bucket.split('|')[0].replace(/^grp:.*/,'groupes')===E.cls)
     && (!d0 || l.slot.slice(0,10)>=d0)
@@ -80753,11 +81524,13 @@ function _svgFiltrer(E, aujourdhui){
 function _svgRendreMain(){
   const E=_svgEtat, main=document.getElementById('svg-main'); if(!E || !main) return;
   main.textContent='';
+  if(E.vue==='suivre') return _svgRendreSuivre(E, main);
   const vide=(t)=>main.appendChild(_svgEl('div','margin:auto;color:var(--tx2);font-size:13px;padding:24px;text-align:center;line-height:1.5',t));
   const C=E.choix;
-  if(!C){ vide('Choisissez une sauvegarde à gauche : elle sera comparée à vos données actuelles.'); return; }
+  if(!C){ vide(E.vue==='parcourir' ? 'Choisissez une sauvegarde à gauche pour lire ses cours.' : 'Choisissez une sauvegarde à gauche : elle sera comparée à vos données actuelles.'); return; }
   if(C.charge){ vide('⏳ Téléchargement de la sauvegarde…'); return; }
   if(C.err){ vide('⚠ '+C.err); return; }
+  if(E.vue==='parcourir') return _svgRendreParcourir(E, main);
   const n={perdu:0, diff:0, nouveau:0}; E.lignes.forEach(l=>n[l.t]++);
   const bar=_svgEl('div','display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--brd)');
   const LB=_svgLibelles(!!C.conflit, E.provLabel);
@@ -80771,7 +81544,7 @@ function _svgRendreMain(){
   const classes=[...new Set(E.lignes.map(l=>l.bucket.split('|')[0].replace(/^grp:.*/,'groupes')))].sort();
   sel([['','Toutes les classes']].concat(classes.map(c=>[c, c==='groupes' ? 'Groupes inter-classes' : clsNom(c)])), E.cls, v=>{ E.cls=v; });
   sel([['tout','Toutes les dates'],['7','7 derniers jours'],['30','30 derniers jours']], E.per, v=>{ E.per=v; });
-  sel([['','Toutes les données'],['seances','Séances et contenus'],['statutsCours','Statuts'],['obsCours','Observations'],['participations','Participations'],['avtNiveaux','Avertissements']], E.cat, v=>{ E.cat=v; });
+  sel([['','Toutes les données'],['evals','Évaluations et notes'],['seances','Séances et contenus'],['statutsCours','Statuts'],['obsCours','Observations'],['participations','Participations'],['avtNiveaux','Avertissements']], E.cat, v=>{ E.cat=v; });
   main.appendChild(bar);
   const dC=C.quand ? new Date(C.quand).toLocaleString('fr-FR',{day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : C.nom;
   const colh=_svgEl('div','display:grid;grid-template-columns:22px 96px 1fr 1fr;gap:8px;padding:4px 22px;font-size:10px;color:var(--tx2);text-transform:uppercase');
@@ -80791,10 +81564,17 @@ function _svgRendreMain(){
     cbG.checked=act.length>0 && act.every(x=>E.coches.has(x.i));
     cbG.onchange=()=>{ act.forEach(x=>{ if(cbG.checked) E.coches.add(x.i); else E.coches.delete(x.i); }); _svgRendreMain(); };
     h.appendChild(cbG);
-    h.appendChild(_svgEl('span','', d.toLocaleDateString('fr-FR',{weekday:'short', day:'2-digit', month:'2-digit'})+' · '+g.l0.slot.slice(11).replace(':','h')+' · '+_svgPortee(g.l0.bucket, C.S)));
-    h.appendChild(_svgEl('span','font-weight:400;color:var(--tx2)','· '+g.X.length+' élément'+(g.X.length>1 ? 's' : '')));
+    const evl=!!g.l0.evId, ouvert=!evl || g.l0.cat==='evaluation' || E.ouverts.has(g.l0.id);   // V11.6.74 — évaluation : détail par élève au clic
+    if(evl){ const N=(t,m)=>{ const k=g.X.filter(x=>x.l.t===t).length; return k ? k+' '+m+(k>1?'s':'') : ''; }; box.dataset.evl=g.l0.evId;
+      h.appendChild(_svgEl('span','', '📊 '+_svgPortee(g.l0.bucket, C.S)+' · '+g.l0.titre+(g.l0.slot[0]!=='0' ? ' · '+d.toLocaleDateString('fr-FR',{day:'2-digit', month:'2-digit'}) : '')));
+      h.appendChild(_svgEl('span','font-weight:400;color:var(--tx2)', g.l0.cat==='evaluation' ? '· évaluation entière' : '· notes : '+[N('perdu', C.conflit ? 'reprise possible' : 'perdue'),N('diff','différente'),N('nouveau','nouvelle')].filter(Boolean).join(', ')));
+      if(g.l0.regl) h.appendChild(_svgEl('span','color:#C2410C', '⚠ '+g.l0.regl));
+      if(g.l0.cat!=='evaluation'){ const o=_svgEl('button','margin-left:auto;font-size:12px;padding:3px 10px', ouvert ? '▾ Replier' : '▸ Détail'); o.type='button'; o.className='bs svg-detail'; o.onclick=(e)=>{ e.preventDefault(); e.stopPropagation(); if(ouvert) E.ouverts.delete(g.l0.id); else E.ouverts.add(g.l0.id); const r=document.getElementById('svg-res'), y=r ? r.scrollTop : 0; _svgRendreMain(); const r2=document.getElementById('svg-res'); if(r2) r2.scrollTop=y; }; h.appendChild(o); } }
+    else { h.appendChild(_svgEl('span','', d.toLocaleDateString('fr-FR',{weekday:'short', day:'2-digit', month:'2-digit'})+' · '+g.l0.slot.slice(11).replace(':','h')+' · '+_svgPortee(g.l0.bucket, C.S)));
+      h.appendChild(_svgEl('span','font-weight:400;color:var(--tx2)','· '+g.X.length+' élément'+(g.X.length>1 ? 's' : ''))); }
     box.appendChild(h);
-    g.X.forEach(({l,i})=>{
+    if(evl) g.X.sort((p,q)=>_svgNom(p.l.uid, C.S).localeCompare(_svgNom(q.l.uid, C.S),'fr'));
+    if(ouvert) g.X.forEach(({l,i})=>{
       const ln=_svgEl('label','display:grid;grid-template-columns:22px 96px 1fr 1fr;gap:8px;align-items:start;padding:5px 10px;border-top:1px solid var(--brd);font-size:12px;cursor:'+(l.op ? 'pointer' : 'default'));
       ln.className='svg-ln svg-'+l.t;
       const cb=document.createElement('input'); cb.type='checkbox';
@@ -80814,9 +81594,10 @@ function _svgRendreMain(){
   const ft=_svgEl('div','display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--brd);flex-wrap:wrap');
   ft.appendChild(_svgEl('small','flex:1;color:var(--tx2);font-size:11.5px;min-width:200px', LB.pied));
   const cop=_svgEl('button','font-size:12px;padding:7px 12px','📋 Copier le rapport'); cop.className='bs'; cop.onclick=()=>_svgCopier(cop); ft.appendChild(cop);
-  const nb=E.coches.size;
+  const nb=_svgVisees(E).size, cache=E.coches.size-nb;
+  if(cache>0){ const m=_svgEl('b','font-size:12px;color:#C2410C', cache+' cochée'+(cache>1?'s':'')+' masquée'+(cache>1?'s':'')+' par les filtres : non reprise'+(cache>1?'s':'')); m.id='svg-masquees'; ft.appendChild(m); }
   const ok=_svgEl('button','font-size:13px;padding:8px 16px;border:0;border-radius:8px;font-weight:600;color:#fff;background:#16A34A;cursor:pointer;opacity:'+(nb ? 1 : .45),'↩ Réintroduire ('+nb+')');
-  ok.id='svg-ok'; ok.disabled=!nb; ok.onclick=_svgReintroduire;
+  ok.id='svg-ok'; ok.disabled=!nb; ok.onclick=()=>_svgReintroduire();
   if(C.conflit){   // V11.6.53 — mode conflit : revenir au choix, ou garder l'appareil (+ lignes cochées reprises du cloud)
     const rv=_svgEl('button','font-size:12px;padding:7px 12px','↩ Revenir au choix'); rv.className='bs'; rv.id='svg-revenir';
     rv.onclick=()=>{ const cf=E.conflit; _svgFermer(); setTimeout(()=>_showConflictResolutionModal(cf), 0); }; ft.appendChild(rv);
@@ -80829,10 +81610,10 @@ function _svgRendreMain(){
 function _svgLibelles(conflit, prov){
   prov=prov||'Dropbox';
   if(!conflit) return {perdu:'⚠ Perdu depuis', diff:'≠ Différent', nouveau:'+ Nouveau depuis', colA:'Sauvegarde', colB:'Maintenant',
-    aucune:'✓ Aucune différence : tout ce que contient cette sauvegarde est encore là.',
+    aucune:'✓ Aucune différence : les cours et les évaluations de cette sauvegarde sont encore là.',
     pied:'Une copie de l’état actuel est faite avant. Une donnée perdue complète sans rien écraser ; une ligne ≠ cochée remplace la valeur actuelle.'};
   return {perdu:'☁️ Seulement sur '+prov, diff:'≠ Différent', nouveau:'💻 Seulement sur cet appareil', colA:prov, colB:'Cet appareil',
-    aucune:'✓ Aucune différence sur les cours : vous pouvez garder cet appareil sans rien perdre.',
+    aucune:'✓ Aucune différence sur les cours et les évaluations : vous pouvez garder cet appareil sans rien perdre.',
     pied:'« Garder cet appareil » : la version '+prov+' est copiée dans /backups avant d’être remplacée ; les lignes cochées en sont reprises avant l’envoi. Statuts, observations et participations restent fusionnés des deux côtés.'};
 }
 function _svgChoisirConflit(){
@@ -80861,19 +81642,19 @@ function _svgCopier(btn){
   const E=_svgEtat; if(!E || !E.choix) return;
   const LIBT={perdu:'PERDU DEPUIS', diff:'DIFFÉRENT', nouveau:'NOUVEAU DEPUIS'};
   const T=['Comparaison PlanClasse — sauvegarde '+(E.choix.nom||'')+' / maintenant', ''];
-  _svgFiltrer(E).forEach(({l})=>{ T.push('['+LIBT[l.t]+'] '+l.slot.replace('_',' ')+' · '+_svgPortee(l.bucket, E.choix.S)+' · '+(_SVG_LIB[l.cat]||l.cat));
+  _svgFiltrer(E).forEach(({l})=>{ T.push('['+LIBT[l.t]+'] '+(l.evId ? l.titre+' · '+l.slot.slice(0,10) : l.slot.replace('_',' '))+' · '+_svgPortee(l.bucket, E.choix.S)+' · '+(_SVG_LIB[l.cat]||l.cat));
     const a=_svgValeur(l, l.a, E.choix.S), b=_svgValeur(l, l.b, E.choix.S);
     if(a!=null) T.push('   sauvegarde : '+a.replace(/\n/g,' ⏎ ')); if(b!=null) T.push('   maintenant : '+b.replace(/\n/g,' ⏎ ')); });
   const txt=T.join('\n');
   try{ navigator.clipboard.writeText(txt).then(()=>{ btn.textContent='✓ Copié'; setTimeout(()=>{ btn.textContent='📋 Copier le rapport'; }, 2000); }); }catch(e){}
 }
 /** Opérations des lignes cochées (format du fichier de réparation). Pure hors E. */
-function _svgOps(E){
-  return [...E.coches].sort((a,b)=>a-b).map(i=>E.lignes[i]).filter(l=>l && l.op).map(l=>Object.assign({lib:l.slot.replace('_',' ')+' · '+_svgPortee(l.bucket, E.choix && E.choix.S)+' · '+(_SVG_LIB[l.cat]||l.cat)+(l.uid ? ' · '+_svgNom(l.uid, E.choix && E.choix.S) : '')}, JSON.parse(JSON.stringify(l.op))));
+function _svgOps(E, visees){
+  return [...(visees||E.coches)].sort((a,b)=>a-b).map(i=>E.lignes[i]).filter(l=>l && l.op).map(l=>Object.assign({lib:(l.evId ? l.titre+' · '+l.slot.slice(0,10) : l.slot.replace('_',' '))+' · '+_svgPortee(l.bucket, E.choix && E.choix.S)+' · '+(_SVG_LIB[l.cat]||l.cat)+(l.uid ? ' · '+_svgNom(l.uid, E.choix && E.choix.S) : '')}, JSON.parse(JSON.stringify(l.op))));
 }
-function _svgReintroduire(){
-  const E=_svgEtat; if(!E || !E.choix || !E.choix.S) return;
-  const ops=_svgOps(E); if(!ops.length) return;
+function _svgReintroduire(liste){   // liste : opérations d'un cours (Parcourir, Suivre) ; sinon les lignes cochées et visibles
+  const E=_svgEtat, donnees=Array.isArray(liste); if(!E || (!donnees && (!E.choix || !E.choix.S))) return;
+  const ops=donnees ? liste : _svgOps(E, _svgVisees(E)); if(!ops.length) return;
   const essai=_repAppliquer(JSON.parse(JSON.stringify(S)), ops);
   const n=essai.filter(x=>_REP_OK.indexOf(x.r)>=0).length;
   const nR=ops.filter(o=>o.remplacer).length;
@@ -80892,7 +81673,7 @@ function _svgReintroduire(){
     try{ renderMenu(); }catch(e){}
     try{ _seaBoutonMaj(); }catch(e){}
     try{ showDropToast(k+' élément'+(k>1 ? 's' : '')+' réintroduit'+(k>1 ? 's' : '')+' — pensez à synchroniser'); }catch(e){}
-    if(_svgEtat===E && E.choix && E.choix.S){ E.lignes=_svgComparer(E.choix.S, S); E.coches=new Set(E.lignes.map((l,i)=>l.t==='perdu' ? i : -1).filter(i=>i>=0)); _svgRendreMain(); }
+    if(_svgEtat===E){ if(E.choix && E.choix.S){ E.lignes=_svgLignes(E.choix.S, S); E.coches=_svgCochesDefaut(E.lignes); } _svgRendreMain(); }
   }, false, true);
   try{ _modalEnjeu(); }catch(e){}
   const mok=document.getElementById('mok'); if(mok) mok.textContent='Réintroduire';

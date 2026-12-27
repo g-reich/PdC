@@ -1,0 +1,15 @@
+name: Miroir vers La Forge
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  miroir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git push "https://miroir:${FORGE_TOKEN}@forge.apps.education.fr/planclass/PdC.git" HEAD:main
+        env:
+          FORGE_TOKEN: ${{ secrets.FORGE_TOKEN }}
