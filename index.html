@@ -5008,7 +5008,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.18.4';
+const APP_VERSION = 'v11.18.5';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -67241,8 +67241,18 @@ function _ntsSignature(liste, grilles, cls){
   const G=[...new Set(E.map(e=>e.grilleId).filter(Boolean))].sort().map(id=>{ const g=(grilles||[]).find(x=>x.id===id); return g ? [id, g.niveaux, g.criteres, g.questions] : [id]; });
   return _ntsHash(JSON.stringify([E.map(e=>Object.assign({}, e, {maj:0})), G]));
 }
-function _ntsLire(){ try{ const o=JSON.parse(localStorage.getItem(NTS_CLE)||'{}'); return (o && typeof o==='object') ? o : {}; }catch(e){ return {}; } }
-function _ntsNoter(cls, h, ou){ const o=_ntsLire(); o[cls]={h, d:Date.now(), ou}; try{ localStorage.setItem(NTS_CLE, JSON.stringify(o)); }catch(e){} }
+/* V11.18.5 — Multi-établissement : le suivi des copies est rangé PAR ÉTABLISSEMENT
+   (planclasse_notes_secu pour le premier, planclasse_notes_secu@<id> pour les autres,
+   comme pc6 / pc6@<id>). Avant, deux classes de même code (5e1 ici et 5e1 là-bas)
+   partageaient leur « dernière copie » : l'une pouvait passer au vert sans copie.
+   Le premier établissement garde la clé d'origine : rien à migrer. Les copies Dropbox
+   étaient déjà séparées (_etabCheminDbx dans _upload / _listFolder / _delete). */
+function _ntsCle(){ return NTS_CLE+((typeof _etabSuffixe==='function') ? _etabSuffixe() : ''); }
+function _ntsLire(){ try{ const o=JSON.parse(localStorage.getItem(_ntsCle())||'{}'); return (o && typeof o==='object') ? o : {}; }catch(e){ return {}; } }
+function _ntsNoter(cls, h, ou){ const o=_ntsLire(); o[cls]={h, d:Date.now(), ou}; try{ localStorage.setItem(_ntsCle(), JSON.stringify(o)); }catch(e){} }
+/** V11.18.5 — Nom de classe affiché (6A, 601…) et nom de l'établissement s'il y en a plusieurs. */
+function _ntsCls(cls){ return (typeof clsNom==='function') ? clsNom(cls) : String(cls).toUpperCase(); }
+function _ntsEtab(){ try{ return (_etabRegistre().liste.length>1) ? _etabNom() : ''; }catch(e){ return ''; } }
 /** État des classes notées : [{cls, sig, ok, d, ou}]. Pure. */
 function _ntsEtat(liste, grilles, memo){
   return [...new Set((liste||[]).map(e=>e && e.cls).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'fr',{numeric:true}))
@@ -67272,7 +67282,7 @@ function _ntsBloc(ev){
 }
 /** Texte du CSV d'une classe (BOM, « ; », lisible dans Excel). */
 function _ntsCsv(cls, d){
-  const L=[['Notes', String(cls).toUpperCase(), 'Copie du '+d.toLocaleDateString('fr-FR')+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}), 'PlanClasse '+APP_VERSION]];
+  const L=[['Notes', _ntsCls(cls)+(_ntsEtab() ? ' · '+_ntsEtab() : ''), 'Copie du '+d.toLocaleDateString('fr-FR')+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}), 'PlanClasse '+APP_VERSION]];
   _ntsEvals(_evlListe(), cls).slice().reverse().forEach(ev=>{ L.push([]); _ntsBloc(ev).forEach(x=>L.push(x)); });
   return '\ufeff'+_evlCsv(L.map(x=>x.map(_ntsCel)));
 }
@@ -67285,7 +67295,8 @@ async function _ntsCopier(classes){
     if(dbx){ const dos='/notes/'+nc; await window.PCDropbox._upload(dos+'/'+nom, txt); ou='Dropbox · notes/'+nc;
       _ntsNoter(cls, sig, ou);
       try{ const E=await window.PCDropbox._listFolder(dos); for(const x of _ntsTrop((E||[]).filter(f=>f['.tag']==='file').map(f=>f.name), nc, NTS_MAX)) await window.PCDropbox._delete(dos+'/'+x); }catch(e){ console.warn('[notes] anciennes copies', e); } }
-    else { const r=await saveBlobFile(new Blob([txt], {type:'text/csv;charset=utf-8'}), nom, 'text/csv;charset=utf-8', {dest:'local'});
+    else { const et=_ntsEtab(), nomL=_ntsNom(_sanitizeFilePart((et ? et+'_' : '')+_ntsCls(cls)), d);   // V11.18.5 — nom affiché de la classe (+ établissement s'il y en a plusieurs)
+      const r=await saveBlobFile(new Blob([txt], {type:'text/csv;charset=utf-8'}), nomL, 'text/csv;charset=utf-8', {dest:'local'});
       ou=r && r.method==='directory' ? 'dossier « '+(r.dirName||'export')+' »' : 'téléchargements'; _ntsNoter(cls, sig, ou); if(classes.length>1) await new Promise(k=>setTimeout(k, 350)); }
     fait.push({cls, ou});
   }
@@ -67296,7 +67307,7 @@ function _ntsAlerte(txt){ try{ showDropToast(txt); const t=document.getElementBy
 function _ntsSecuriser(classes, o){
   o=o||{}; if(_ntsEnCours) return _ntsEnCours; if(!classes.length || !_ntsActif()) return Promise.resolve([]);
   _ntsErreur='';
-  _ntsEnCours=_ntsCopier(classes).then(F=>{ if(F.length && !o.auto){ try{ showDropToast('Notes sécurisées : '+F.map(x=>String(x.cls).toUpperCase()).join(', ')+' ('+F[0].ou+')'); }catch(e){} } return F; },
+  _ntsEnCours=_ntsCopier(classes).then(F=>{ if(F.length && !o.auto){ try{ showDropToast('Notes sécurisées : '+F.map(x=>_ntsCls(x.cls)).join(', ')+' ('+F[0].ou+')'); }catch(e){} } return F; },
     e=>{ _ntsErreur=String((e && e.message) || e); console.warn('[notes] copie', e); _ntsAlerte('Notes non sécurisées : la copie a échoué'); return []; })
     .finally(()=>{ _ntsEnCours=null; _ntsBoutonMaj(); if(document.getElementById('nts-fen')) _ntsFenetre(); });
   _ntsBoutonMaj(); return _ntsEnCours;
@@ -67309,7 +67320,7 @@ function _ntsBoutonMaj(){
   const E=_ntsActif() ? _ntsEtat(_evlListe(), _evlGrilles(), _ntsLire()) : [], X=E.filter(x=>!x.ok); b.style.display=E.length ? '' : 'none'; if(!E.length) return;
   const c=_ntsEnCours ? '#6B7280' : (X.length ? '#B91C1C' : '#15803D'); b.style.background=c; b.style.borderColor=c; b.style.color='#fff'; b.disabled=!!_ntsEnCours; b.dataset.etat=_ntsEnCours ? 'cours' : (X.length ? 'rouge' : 'vert');
   b.textContent=_ntsEnCours ? '⏳ Copie…' : (X.length ? '🔒 Sécuriser les notes' : '🔒 Sécurisé '+_ntsQuand(Math.max(...E.map(x=>x.d))));
-  b.title=X.length ? 'Notes modifiées depuis la dernière copie : '+X.map(x=>String(x.cls).toUpperCase()).join(', ')+(_ntsErreur ? '\nDernier essai : '+_ntsErreur : '') : 'Voir les copies de chaque classe';
+  b.title=X.length ? 'Notes modifiées depuis la dernière copie : '+X.map(x=>_ntsCls(x.cls)).join(', ')+(_ntsErreur ? '\nDernier essai : '+_ntsErreur : '') : 'Voir les copies de chaque classe';
 }
 function _ntsClic(){ const X=_ntsEtat(_evlListe(), _evlGrilles(), _ntsLire()).filter(x=>!x.ok); if(X.length) _ntsSecuriser(X.map(x=>x.cls)); else _ntsFenetre(); }
 /** Fenêtre #nts-fen : dernière copie de chaque classe, où la retrouver, nouvelle copie. createElement. */
@@ -67324,9 +67335,9 @@ function _ntsFenetre(){
   box.appendChild(_evlEl('div','font-size:18px;font-weight:800', '🔒 Copies des notes'));
   box.appendChild(_evlEl('div','font-size:13px;color:var(--tx2);margin-bottom:8px', dbx ? 'Dropbox : copie automatique en quittant les évaluations · '+NTS_MAX+' versions par classe' : 'Un fichier CSV par classe, à garder dans un endroit sûr : il contient des noms et des notes'));
   E.forEach(x=>{ const l=_evlEl('div','display:flex;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--brd);font-size:14px'); l.className='nts-ligne'; box.appendChild(l);
-    l.appendChild(_evlEl('b','width:54px', String(x.cls).toUpperCase())); const t=_evlEl('div','flex:1;min-width:0'); l.appendChild(t);
+    l.appendChild(_evlEl('b','width:54px', _ntsCls(x.cls))); const t=_evlEl('div','flex:1;min-width:0'); l.appendChild(t);
     t.appendChild(_evlEl('div','font-weight:700;color:'+(x.ok?'#15803D':'#B91C1C'), x.d ? (x.ok ? 'Sécurisé ' : 'Modifié depuis la copie ')+_ntsQuand(x.d) : 'Jamais sécurisé')); if(x.ou) t.appendChild(_evlEl('div','font-size:12.5px;color:var(--tx2)', x.ou));
-    const b=_evlBtn('Copier','', ()=>_ntsSecuriser([x.cls]), 'Nouvelle copie de '+String(x.cls).toUpperCase()); b.disabled=!!_ntsEnCours; l.appendChild(b); });
+    const b=_evlBtn('Copier','', ()=>_ntsSecuriser([x.cls]), 'Nouvelle copie de '+_ntsCls(x.cls)); b.disabled=!!_ntsEnCours; l.appendChild(b); });
   const bas=_evlEl('div','display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px'); box.appendChild(bas);
   if(!dbx && window.showDirectoryPicker) bas.appendChild(_evlBtn('📁 Dossier d’export…','margin-right:auto', ()=>chooseExportDirectory()));
   if(E.length>1) bas.appendChild(_evlBtn('Tout copier','', ()=>_ntsSecuriser(E.map(x=>x.cls)))); bas.appendChild(_evlBtn('Fermer','', fermer));
