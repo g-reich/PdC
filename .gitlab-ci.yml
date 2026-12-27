@@ -1,0 +1,16 @@
+# Publie PlanClasse sur La Forge (GitLab Pages).
+# Fichier à modifier sur GitHub seulement : le miroir le recopie ici.
+pages:
+  stage: deploy
+  image: alpine:3
+  script:
+    - mkdir public
+    - cp -r index.html sw.js manifest.json aide public/
+    # Copies compressées : la page de 6 Mo se charge plus vite.
+    - find public -type f \( -name '*.html' -o -name '*.js' -o -name '*.json' \) -exec gzip -9 -k {} \;
+  artifacts:
+    paths:
+      - public
+    expire_in: 1 week
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
