@@ -4997,7 +4997,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.75';
+const APP_VERSION = 'v11.6.76';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -44223,6 +44223,7 @@ function renderApp(){
       && curCls && S.cl[curCls] && S.cl[curCls].layouts && S.cl[curCls].layouts[layout]);
     document.body.classList.toggle('pdc-univ-cur-is-custom', _univCur);
   }
+  if(typeof _s3TransfertAuto==='function') _s3TransfertAuto();   // V11.6.76 — salle 3 : anciens plans repris si la classe n'y a aucune place
   // En mode groupe : purger les seats des non-membres
   if(curGroupeId&&S.groupes&&S.groupes[curGroupeId]){
     const grp=S.groupes[curGroupeId];
@@ -50618,8 +50619,132 @@ function _peEbepDuScope(){
    plus proche (grilles virtuelles, rang ramené de 0 = fond à 1 = devant ; volantes en dernier).
    ⚠️ Si une table du centre passe dans la colonne de gauche (piste du 23/11), revoir S2_RATTACH et S2_GEO. */
 const S2_RATTACH={EQ4:[8,9], EQ5:[10,11], EQ2:[12,13], EQ6:[14,15], EQ1:[16,17], EQ7:[18,19], EQ3:[22,23]};
+/* ═══ V11.6.76 — SALLE 3 : CLASSIQUE 3 ↔ 7 ÎLOTS, ROTATION, REPRISE DES ANCIENS PLANS (décisions de Nj, 28/12) ═══
+   Classique 3 se remplit dans cet ordre : 2 places du haut des 8 tables, 7 tables solo de l'allée, 3es places.
+   Couples [place Classique 3, place îlots 7] : chaque équipe garde sa table et reçoit une table solo fixe ;
+   l'EQ8 se partage entre EQ2 et EQ1. Les 28 premiers couples donnent 7 équipes de 4. Les 3 derniers sont les 5es
+   élèves (volantes) : ils bouchent d'abord les places vides. Pure (constantes du plan). */
+const S3_SOLO={EQ4:0, EQ3:1, EQ5:2, EQ2:3, EQ6:4, EQ7:5, EQ1:6};
+const S3_ROTATION={EQ4:'EQ2', EQ2:'EQ5', EQ5:'EQ7', EQ7:'EQ3', EQ3:'EQ6', EQ6:'EQ1', EQ1:'EQ4'};
+/** Places d'une équipe en îlots 7, dans l'ordre de la rotation : ordinateur, petit côté, en face, grand côté, volante. */
+function _s3PlacesEquipe(eq){ const G=S2_GEO.ilots7s3, u=G.ilots.find(x=>x.eq===eq).idx; return [u[0], u[2], u[1], u[3], G.volantes[G.volEq.indexOf(eq)]]; }
+function _s3Couples(){
+  const C=S2_GEO.classic3, T=(eq)=>C.tables.find(x=>x.eq===eq).idx, P=_s3PlacesEquipe, EQ=Object.keys(S3_SOLO), t8=T('EQ8'), out=[];
+  EQ.forEach(e=>out.push([T(e)[0], P(e)[0]], [T(e)[1], P(e)[1]]));
+  out.push([t8[0], P('EQ2')[3]], [t8[1], P('EQ1')[3]]);
+  EQ.slice().reverse().forEach(e=>out.push([C.centre[S3_SOLO[e]], P(e)[2]]));
+  ['EQ7','EQ6','EQ5','EQ4','EQ3'].forEach(e=>out.push([T(e)[2], P(e)[3]]));
+  out.push([T('EQ2')[2], P('EQ2')[4]], [T('EQ1')[2], P('EQ1')[4]], [t8[2], P('EQ6')[4]]);
+  return out;
+}
+/** Priorité d'une place de Classique 3 : 0 = place du haut, 1 = table solo, 2 = 3e place, 3 = 3e place des EQ2, EQ1, EQ8. Pure. */
+let _s3Prio=null;
+function _s3Priorite(i){ if(!_s3Prio){ _s3Prio={}; _s3Couples().forEach((c,k)=>{ _s3Prio[c[0]]=k<16 ? 0 : k<23 ? 1 : k<28 ? 2 : 3; }); } return _s3Prio[i]||0; }
+/** Rotation des 7 équipes (4 → 2 → 5 → 7 → 3 → 6 → 1 → 4) ; dans l'équipe, chacun avance d'une place. L'allée ne bouge
+    pas. Une équipe de 3 qui arrive en EQ2 ou EQ1 prend la table EQ8 avant la table solo. Pure. */
+function _s3Tourner(io){
+  const out=Array(S2_N.ilots7s3).fill(null); (S2_GEO.ilots7s3.centre||[]).forEach(i=>{ out[i]=(io||[])[i]||null; });
+  Object.keys(S3_ROTATION).forEach(e=>{ const v=S3_ROTATION[e], m=_s3PlacesEquipe(e).map(i=>(io||[])[i]).filter(Boolean), d=_s3PlacesEquipe(v);
+    if(m.length===3 && (v==='EQ2' || v==='EQ1')) d[2]=d[3];
+    m.forEach((u,k)=>{ out[d[(k+1)%m.length]]=u; }); });
+  return out;
+}
+/** Les deux plans disent-ils la même chose ? Pure. */
+function _s3DAccord(cl, il){ const x=_s2Synchro(il, 'ilots7s3', 'classic3'); return x.every((u,i)=>(u||null)===((cl||[])[i]||null)); }
+/** Rotation vue depuis un plan : {classic3, ilots7s3}. Si les deux plans concordent, les îlots font foi (ils gardent
+    l'équipe des 5es élèves) ; sinon on part du plan affiché. Pure. */
+function _s3RotationDepuis(l, cl, il){
+  const base=(l==='ilots7s3' || _s3DAccord(cl, il)) ? il : _s2Synchro(cl, 'classic3', 'ilots7s3'), o=_s3Tourner(base);
+  return {ilots7s3:o, classic3:_s2Synchro(o, 'ilots7s3', 'classic3')};
+}
+/** Reprise d'un ancien plan classique (salle 1 ou 2) en Classique 3 : on choisit d'abord les places à occuper (ordre de
+    remplissage), puis chacun va à la plus proche de son ancienne place. Pure. */
+function _s3RepriseClassique(src, from){
+  const N=S2_N.classic3, out=Array(N).fill(null), L=[], vus=new Set(), gt=_s2Grille('classic3'), Gt=S2_GEO.classic3, XO=[0,1,2.5,4,5];
+  const gs=(from==='classic') ? null : _s2Grille(from), Rs=gs ? _s2RangMax(from) : 5, Cs=(gs && S2_GEO[from].CM) || 5;
+  (src||[]).forEach((u,i)=>{ if(!u || vus.has(u)) return; const p=gs ? gs[i] : [Math.floor(i/5), XO[i%5]]; if(p){ vus.add(u); L.push([u, p[0]/Rs, p[1]/Cs]); } });
+  const places=_s3Couples().map(c=>c[0]).slice(0, Math.max(16, L.length)), cand=[];
+  L.forEach((e,r)=>places.forEach(j=>cand.push([Math.hypot(e[1]-gt[j][0]/Gt.RM, e[2]-gt[j][1]/Gt.CM), r, j])));
+  cand.sort((a,b)=>a[0]-b[0] || a[1]-b[1] || a[2]-b[2]);
+  const fait=new Set(); cand.forEach(([,r,j])=>{ if(fait.has(r) || out[j]) return; out[j]=L[r][0]; fait.add(r); });
+  return out;
+}
+/** Reprise d'un ancien plan en îlots (salle 1 ou 2) : chaque équipe garde son îlot et ses places ; les élèves des volantes,
+    de l'allée ou d'un îlot disparu complètent les équipes les moins nombreuses. Pure. */
+function _s3RepriseIlots(src, from, to){
+  const G=S2_GEO[to], out=Array(S2_N[to]).fill(null), vus=new Set(), reste=[]; src=src||[];
+  const A=(from==='ilots') ? Object.keys(ILOT_MAP).map(eq=>({eq, idx:ILOT_MAP[eq]})) : S2_GEO[from].ilots;
+  A.forEach(a=>{ const d=G.ilots.find(x=>x.eq===a.eq); if(d) a.idx.forEach((i,k)=>{ const u=src[i]; if(u && !vus.has(u)){ out[d.idx[k]]=u; vus.add(u); } }); });
+  src.forEach(u=>{ if(u && !vus.has(u)){ vus.add(u); reste.push(u); } });
+  const libres=G.ilots.map(x=>x.idx.concat([G.volantes[G.volEq.indexOf(x.eq)]]));
+  reste.forEach(u=>{ let b=null, n=9; libres.forEach(L=>{ const k=L.filter(i=>out[i]).length; if(k<n && k<5){ n=k; b=L; } }); if(b) out[b.find(i=>!out[i])]=u; });
+  return out;
+}
+/** Une classe (ou un groupe) sans aucune place en salle 3 reçoit ses anciens plans, salle 2 d'abord, sinon salle 1 ; s'il
+    n'existe qu'une vue, l'autre en est déduite. Une seule fois (h.s3Repris) : vider ensuite un plan ne le remplit pas.
+    Les anciens plans restent intacts. → true si un plan a été repris. */
+function _s3TransfererUn(h){
+  if(!h || h.s3Repris) return false;
+  const S2=(h.seatsS2 && typeof h.seatsS2==='object') ? h.seatsS2 : {}, plein=(a)=>Array.isArray(a) && a.some(Boolean);
+  if(['classic3','ilots7s3','ilots8s3'].some(l=>plein(S2[l]))){ h.s3Repris=1; return false; }
+  const membres=(Array.isArray(h.students) && h.students.length) ? new Set(h.students) : null, net=(a)=>(a||[]).map(u=>(u && (!membres || membres.has(u))) ? u : null);
+  const premier=(L)=>{ for(const [l,a] of L){ const b=net(a); if(b.some(Boolean)) return [l,b]; } return null; };
+  const nb=_s2NbIlots(h), to=(nb===8) ? 'ilots8s3' : 'ilots7s3', i78=(nb===8) ? ['ilots8','ilots7'] : ['ilots7','ilots8'];
+  const c=premier([['classic2',S2.classic2],['classic',h.seatsClassic]]), i=premier([[i78[0],S2[i78[0]]],[i78[1],S2[i78[1]]],['ilots',h.seatsIlot]]);
+  if(!c && !i) return false;
+  let cl=c ? _s3RepriseClassique(c[1], c[0]) : null, il=i ? _s3RepriseIlots(i[1], i[0], to) : null;
+  if(!cl) cl=_s2Synchro(il, to, 'classic3'); if(!il) il=_s2Synchro(cl, 'classic3', to);
+  _s2Ecrire(h, 'classic3', cl); _s2Ecrire(h, to, il); h.s3Repris=1;
+  return true;
+}
+/** Toutes les classes et tous les groupes, quand la salle 3 est active. → noms des classes et groupes repris. */
+function _s3TransfererTout(){
+  if(typeof S==='undefined' || !S || _s2Salle()!==3) return [];
+  const faits=[]; Object.keys(S.cl||{}).forEach(k=>{ if(_s3TransfererUn(S.cl[k])) faits.push(String(k).toUpperCase()); });
+  Object.keys(S.groupes||{}).forEach(k=>{ const g=S.groupes[k]; if(_s3TransfererUn(g)) faits.push((g.parentCls ? String(g.parentCls).toUpperCase()+' ' : '')+(g.label||'groupe')); });
+  return faits;
+}
+function _s3TransfertAuto(){
+  let F=[]; try{ F=_s3TransfererTout(); }catch(e){ console.warn('[salle 3, reprise]', e); return; }
+  if(!F.length) return;
+  saveS(); try{ showDropToast('🏫 Anciens plans repris dans la salle 3 : '+(F.length>6 ? F.slice(0,6).join(', ')+' et '+(F.length-6)+' autres' : F.join(', '))); }catch(e){}
+}
+/** Fenêtre « Rotation des équipes » de la salle 3 (createElement). */
+function _s3OuvrirRotation(){
+  if(typeof _tempBlock==='function' && _tempBlock('la rotation des équipes')) return;
+  const h=_s2PorteurCourant(); if(!h) return;
+  if(layout==='ilots8s3' || _s2NbIlots(h)===8){ showDropToast('ℹ️ La rotation est prévue pour 7 îlots. Repasse la classe en 7 îlots (⚙) pour l’utiliser.'); return; }
+  const l=layout, autre=(l==='classic3') ? 'ilots7s3' : 'classic3', cl=_s2Seats(h,'classic3'), il=_s2Seats(h,'ilots7s3');
+  if(!_s2Seats(h, l).some(Boolean)){ showDropToast('ℹ️ Le plan '+_s2Libelle(l)+' est vide'); return; }
+  const vide=!_s2Seats(h, autre).some(Boolean), accord=vide || _s3DAccord(cl, il);
+  showModal('Rotation des équipes','',null,false,true);
+  document.getElementById('mb').textContent=''; document.getElementById('mok').style.display='none';
+  const extra=document.getElementById('modal-extra'); extra.textContent='';
+  const E=(tag, css, txt)=>{ const e=document.createElement(tag); if(css) e.style.cssText=css; if(txt) e.textContent=txt; return e; };
+  const d=E('div','font-size:13px;color:var(--tx2);margin-bottom:10px;line-height:1.6;background:var(--sur2);padding:8px 12px;border-radius:var(--r1);border:1px solid var(--brd)');
+  d.appendChild(E('div','font-weight:700;color:var(--tx)','EQ4 → EQ2 → EQ5 → EQ7 → EQ3 → EQ6 → EQ1 → EQ4'));
+  d.appendChild(E('div','','Chaque équipe change d’îlot et chacun avance d’une place dans son équipe.')); extra.appendChild(d);
+  const row=E('label','display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;padding:5px 0'), cb=E('input'); cb.type='checkbox'; cb.id='s3-rot-autre'; cb.checked=true;
+  row.appendChild(cb); row.appendChild(E('span','','Mettre aussi à jour le plan '+_s2Libelle(autre))); extra.appendChild(row);
+  if(!accord) extra.appendChild(E('div','font-size:12px;color:#B45309;line-height:1.5;margin-left:22px','⚠️ Les deux plans ne correspondent pas : les places actuelles du plan '+_s2Libelle(autre)+' seront remplacées.'));
+  const pied=E('div','display:flex;justify-content:flex-end;gap:8px;margin-top:14px;border-top:1px solid var(--brd);padding-top:10px');
+  const non=E('button','','Annuler'); non.className='bs'; non.onclick=()=>closeModal();
+  const oui=E('button','','Appliquer la rotation'); oui.className='bp'; oui.id='s3-rot-ok'; oui.onclick=()=>{ const deux=cb.checked; closeModal(); _s3Rotation(l, deux); };
+  pied.appendChild(non); pied.appendChild(oui); extra.appendChild(pied);
+  _modalSansPied(); document.getElementById('mbg').classList.add('open');
+}
+function _s3Rotation(l, deux){
+  if(typeof _tempBlock==='function' && _tempBlock('la rotation des équipes')) return;
+  if(typeof _pdcPeutPlacer==='function' && !_pdcPeutPlacer(()=>_s3Rotation(l, deux))) return;
+  const h=_s2PorteurCourant(); if(!h) return;
+  const autre=(l==='classic3') ? 'ilots7s3' : 'classic3', R=_s3RotationDepuis(l, _s2Seats(h,'classic3'), _s2Seats(h,'ilots7s3'));
+  _s2Ecrire(h, l, R[l]); if(deux) _s2Ecrire(h, autre, R[autre]);
+  saveS(); renderApp(); try{ showDropToast('🔄 Rotation faite'+(deux ? ' sur les deux plans' : '')); }catch(e){}
+  setTimeout(()=>{ try{ const v=_s2Violations(R[l], l, _getContraintes(), 1); if(v.length) _showContrainteViolationsModal(v, 'Après rotation ('+_s2Libelle(l)+')'); }catch(e){ console.warn('[rotation]', e); } }, 0);
+}
 /** Couples [place Classique 2, place îlots] pour îlots 7 ou 8. Pure. */
 function _s2Correspondance(il){
+  if(il==='ilots7s3') return _s3Couples();   // V11.6.76
   if(S2_GEO[il] && S2_GEO[il].s3){ const G3=S2_GEO[il], T3=S2_GEO.classic3.tables, P3=[];   // V11.6.14 — salle 3 : pcA, petit, grand gardent leur place
     G3.ilots.forEach(x=>{ const tb=T3.find(y=>y.eq===x.eq); if(tb) P3.push([tb.idx[0], x.idx[0]], [tb.idx[1], x.idx[2]], [tb.idx[2], x.idx[3]]); }); return P3; }
   const G=S2_GEO[il], T=S2_GEO.classic2.tables, P=[]; if(!G || !G.ilots) return P;
@@ -50635,11 +50760,12 @@ function _s2Synchro(src, from, to){
   const vus=new Set(), reste=[];
   const versIlots=((from==='classic2' || from==='classic3') && _s2EstIlots(to)), versC2=(_s2EstIlots(from) && (to==='classic2' || to==='classic3'));
   const P=versIlots ? _s2Correspondance(to) : versC2 ? _s2Correspondance(from).map(([a,b])=>[b,a]) : [];
-  P.forEach(([a,b])=>{ const u=src[a]; if(!u || vus.has(u) || out[b]) return; out[b]=u; vus.add(u); });
+  const s7=(to==='ilots7s3' && from==='classic3'), cible={}, volT=new Set(s7 ? Gt.volantes : []);   // V11.6.76 — salle 3 : volantes prévues, prises s'il ne reste aucune place vide
+  P.forEach(([a,b])=>{ const u=src[a]; if(!u || vus.has(u) || out[b]) return; if(volT.has(b)){ cible[a]=b; return; } out[b]=u; vus.add(u); });
   src.forEach((u,i)=>{ if(u && !vus.has(u)){ vus.add(u); reste.push([u,i]); } });
   const gs=_s2Grille(from), gt=_s2Grille(to), Rs=_s2RangMax(from), Rt=_s2RangMax(to), Cs=Gs.CM||5, Ct=Gt.CM||5;   // V11.6.14 — largeur propre à chaque géométrie
   const V=new Set(Gt.volantes||[]), Ce=new Set(Gt.centreAuto ? [] : (Gt.centre||[])), pos=(g, R, C, i)=>g[i] ? [g[i][0]/R, g[i][1]/C] : null, cand=[];
-  reste.forEach(([u,i],r)=>{ const a=pos(gs, Rs, Cs, i); for(let j=0;j<N;j++){ if(out[j] || Ce.has(j)) continue; const b=pos(gt, Rt, Ct, j); cand.push([(a && b ? Math.hypot(a[0]-b[0], a[1]-b[1]) : 9)+(V.has(j) ? 10 : 0), r, j]); } });   // V11.6.4 — allée exclue
+  reste.forEach(([u,i],r)=>{ const a=pos(gs, Rs, Cs, i); for(let j=0;j<N;j++){ if(out[j] || Ce.has(j)) continue; const b=pos(gt, Rt, Ct, j); cand.push([(a && b ? Math.hypot(a[0]-b[0], a[1]-b[1]) : 9)+(V.has(j) ? (cible[i]===j ? 9 : 10) : 0)+(to==='classic3' ? 10*_s3Priorite(j) : 0), r, j]); } });   // V11.6.4 — allée exclue ; V11.6.76 — ordre de remplissage
   cand.sort((a,b)=>a[0]-b[0] || a[1]-b[1] || a[2]-b[2]);
   const fait=new Set(); cand.forEach(([,r,j])=>{ if(fait.has(r) || out[j]) return; out[j]=reste[r][0]; fait.add(r); });
   return out;
@@ -50692,8 +50818,8 @@ function _s2SyncChoix(){
     const t2=document.createElement('div'); t2.style.cssText='font-size:11px;color:var(--tx2);margin-top:2px'; t2.textContent=sous; b.appendChild(t2);
     b.onclick=()=>{ _s2Ecrire(h, to, _s2Synchro(_s2Seats(h, from), from, to)); saveS(); closeModal(); renderApp(); try{ showDropToast('⇄ '+_s2Libelle(from)+' → '+_s2Libelle(to)); }catch(e){} };
     extra.appendChild(b); };
-  btn('s2-sync-vers-ilots', ncl+' → '+nil, s3 ? 'Chacun garde sa place dans son îlot (ordinateur, petit côté, grand côté) ; les élèves de l’allée vont aux places libres les plus proches.' : 'Chaque îlot reçoit la grande table de l’équipe et sa table rattachée (centre ou petite table) ; table de l’équipe 8 : places volantes en îlots 7.', cl, il);
-  btn('s2-sync-vers-classique', nil+' → '+ncl, s3 ? 'Chacun garde sa place dans son îlot ; les autres vont aux places libres les plus proches (allée comprise).' : 'Chaque îlot retourne à la grande table de l’équipe et à sa table rattachée.', il, cl);
+  btn('s2-sync-vers-ilots', ncl+' → '+nil, il==='ilots7s3' ? 'Chaque équipe reçoit sa table et sa table solo ; les élèves de l’EQ8 se partagent entre l’EQ2 et l’EQ1.' : s3 ? 'Chacun garde sa place dans son îlot (ordinateur, petit côté, grand côté) ; les élèves de l’allée vont aux places libres les plus proches.' : 'Chaque îlot reçoit la grande table de l’équipe et sa table rattachée (centre ou petite table) ; table de l’équipe 8 : places volantes en îlots 7.', cl, il);
+  btn('s2-sync-vers-classique', nil+' → '+ncl, il==='ilots7s3' ? 'Chaque équipe retourne à sa table et à sa table solo ; l’EQ2 et l’EQ1 remplissent la table EQ8.' : s3 ? 'Chacun garde sa place dans son îlot ; les autres vont aux places libres les plus proches (allée comprise).' : 'Chaque îlot retourne à la grande table de l’équipe et à sa table rattachée.', il, cl);
   document.getElementById('mbg').classList.add('open');
 }
 /** Positions à l'écran (et pour le PDF). o = {nb, nSt, seats}. Pure (lit les constantes du plan). */
@@ -51260,15 +51386,18 @@ function _s2PlacementAleatoire(eleves, l, con, opts, aleat){
   const libre=(i)=>dispo.has(i) && !seats[i] && !reserve.has(i);
   const poser=(u,i)=>{ seats[i]=u; reste.delete(u); };
   (opts.epingles||[]).forEach(({uid,slot})=>{ if(reste.has(uid) && slot>=0 && slot<N && !seats[slot]) poser(uid, slot); });
+  const prio=(l==='classic3') ? _s3Priorite : (()=>0), parPrio=(c)=>c.sort((a,b)=>prio(a)-prio(b));   // V11.6.76 — Classique 3 : 2 par table, puis tables solo, puis 3es places
   const rang=(i)=>(g[i] ? g[i][0] : -1);
   const devMin=(G.devMin!=null) ? G.devMin : (l==='classic2') ? RM : RM-1, vueMin=(G.vueMin!=null) ? G.vueMin : (l==='classic2') ? RM-2 : RM-3;
-  (con.devant||[]).forEach(u=>{ if(!reste.has(u)) return; const c=shuffle([...dispo].filter(i=>libre(i) && rang(i)>=devMin)); if(c.length) poser(u, c[0]); });
-  (con.vueLimitee||[]).forEach(u=>{ if(!reste.has(u)) return; const c=shuffle([...dispo].filter(i=>libre(i) && rang(i)>=vueMin)); if(c.length) poser(u, c[0]); });
+  (con.devant||[]).forEach(u=>{ if(!reste.has(u)) return; const c=parPrio(shuffle([...dispo].filter(i=>libre(i) && rang(i)>=devMin))); if(c.length) poser(u, c[0]); });
+  (con.vueLimitee||[]).forEach(u=>{ if(!reste.has(u)) return; const c=parPrio(shuffle([...dispo].filter(i=>libre(i) && rang(i)>=vueMin))); if(c.length) poser(u, c[0]); });
   let marge=dispo.size-eleves.length;
   (con.isoler||[]).forEach(u=>{ if(!reste.has(u)) return;
     const c=shuffle([...dispo].filter(i=>{ const q=_s2Partenaire(l,i); return libre(i) && (q==null || (!seats[q] && !reserve.has(q))); }));
+    if(l==='classic3') c.sort((a,b)=>(prio(a)===1 ? 0 : 1)-(prio(b)===1 ? 0 : 1));   // V11.6.76 — à isoler : table solo d'abord
     if(!c.length) return; const q=_s2Partenaire(l,c[0]); poser(u, c[0]); if(q!=null && marge>0){ reserve.add(q); marge--; } });
-  const U=G.volEq ? shuffle(_s2Unites(l, false)).concat(avecVol ? shuffle(vol.map(i=>[i])) : []) : shuffle(_s2Unites(l, avecVol));   // V11.6.14 — salle 3 : 4 par îlot d'abord, volantes ensuite
+  const U=(l==='classic3') ? [0,1,2,3].reduce((a,p)=>a.concat(shuffle(_s2Unites(l, false).map(u=>u.filter(i=>prio(i)===p)).filter(u=>u.length))), [])
+    : G.volEq ? shuffle(_s2Unites(l, false)).concat(avecVol ? shuffle(vol.map(i=>[i])) : []) : shuffle(_s2Unites(l, avecVol));   // V11.6.14 — salle 3 : 4 par îlot d'abord, volantes ensuite
   (con.associer||[]).forEach(p=>{ const a=p&&p[0], b=p&&p[1]; if(!a||!b||!reste.has(a)||!reste.has(b)) return;
     const u=U.find(x=>x.filter(libre).length>=2); if(!u) return; const li=u.filter(libre); poser(a, li[0]); poser(b, li[1]); });
   let ordre=shuffle([...reste]);
@@ -52072,6 +52201,7 @@ function _pcShowPlanningTabEntryNotice(){
 }
 
 function openRotatePlacesModal(){
+  if(layout==='classic3' || layout==='ilots7s3' || layout==='ilots8s3'){ _s3OuvrirRotation(); return; }   // V11.6.76
   if(typeof _s2Est==='function' && _s2Est(layout)){ _s2PasEncore('La rotation des équipes'); return; }   // V11.5.94
   const cls=getCls();
   const hasClassic=(cls.seatsClassic||[]).some(Boolean);
@@ -55068,7 +55198,7 @@ function showAboutModal(){
     ['🧾 Fiches retour', 'décembre 2026',
      'Une fiche par élève : note, niveaux par compétence, points par question, commentaire proposé et modifiable. De 1 à 4 fiches par page A4.'],
     ['🪑 Plan de classe', 'décembre 2026',
-     'Salle 3 de techno, îlots en L avec tables dessinées ; seule la tuile d’un élève qui a des statuts s’agrandit ; pastille EBEP sur la place. Sujets A / B un jour de contrôle. Plan d’évaluation enregistré dès sa création, plans temporaires des deux demi-groupes conservés.'],
+     'Salle 3 de techno, îlots en L avec tables dessinées ; rotation des 7 équipes, en îlots comme en classique ; seule la tuile d’un élève qui a des statuts s’agrandit ; pastille EBEP sur la place. Sujets A / B un jour de contrôle. Plan d’évaluation enregistré dès sa création, plans temporaires des deux demi-groupes conservés.'],
     ['📓 Suivi des cahiers', 'décembre 2026',
      'Ramasser 5 prioritaires, une sélection ou toute la classe ; « Tout OK » par élève. Moyenne de cahier sur 5 avec « Bon ordre », exportable vers Pronote, hors moyenne des évaluations.'],
     ['📋 Cahier de texte et séances', 'décembre 2026',
