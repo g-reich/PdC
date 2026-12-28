@@ -5015,7 +5015,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.77';
+const APP_VERSION = 'v11.6.78';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -50811,7 +50811,8 @@ function _s3TransfertAuto(){
   let F=[], n=0; const avant=(S.reglages||{}).s3Efface;
   try{ F=_s3TransfererTout(); n=_s3Effacer(); }catch(e){ console.warn('[salle 3, reprise]', e); return; }   // une reprise en échec n'efface rien
   if(!F.length && avant===(S.reglages||{}).s3Efface) return;
-  saveS(); if(F.length) try{ showDropToast('🏫 Anciens plans repris dans la salle de techno : '+(F.length>6 ? F.slice(0,6).join(', ')+' et '+(F.length-6)+' autres' : F.join(', '))); }catch(e){}
+  saveS({skipSyncStamp:true});   // V11.6.78 — chaque appareil refait la même reprise : elle ne compte pas comme une modification
+  if(F.length) try{ showDropToast('🏫 Anciens plans repris dans la salle de techno : '+(F.length>6 ? F.slice(0,6).join(', ')+' et '+(F.length-6)+' autres' : F.join(', '))); }catch(e){}
 }
 /** V11.6.77 — Plans de la salle de techno joints aux exports. Plan universel : rien de plus. */
 function _s3PourExport(h){
@@ -55398,7 +55399,7 @@ function showAboutModal(){
     ['📓 Suivi des cahiers', 'décembre 2026',
      'Ramasser 5 prioritaires, une sélection ou toute la classe ; « Tout OK » par élève. Moyenne de cahier sur 5 avec « Bon ordre », exportable vers Pronote, hors moyenne des évaluations.'],
     ['📋 Cahier de texte et séances', 'décembre 2026',
-     'L’évaluation faite apparaît dans le cahier de texte, dans le bon chapitre. « À reprendre » sans doublons, avec un bouton Ménage. Les séances non enregistrées ne réclament que les cours où vous avez saisi quelque chose. Un cours déjà enregistré se corrige après coup (« ✏️ Modifier ce qui était prévu »), puis la séance se réenregistre.'],
+     'L’évaluation faite apparaît dans le cahier de texte, dans le bon chapitre. « À reprendre » sans doublons, avec un bouton Ménage. Les séances non enregistrées ne réclament que les cours où vous avez saisi quelque chose. Un cours déjà enregistré se corrige après coup (« ✏️ Modifier ce qui était prévu »), puis la séance se réenregistre. La fenêtre Séance rappelle ce qui était noté « Pour ce cours », à cocher.'],
     ['🔎 Bilan de classe et séance précédente', 'décembre 2026',
      'Ctrl+K puis le nom d’une classe : son bilan à onglets. Depuis l’accueil, la séance précédente se lit en chronologie, avec les évaluations prévues.'],
     ['👤 Élèves et année', 'fin novembre 2026',
@@ -55837,6 +55838,7 @@ function openSaveSeance(){
     ${existing?`<div style="margin-top:4px;padding:5px 8px;background:#FEF9C3;border-radius:4px;font-size:11px;color:#92400E">${(typeof _sdcModifEnAttente==='function' && _sdcModifEnAttente(curCls, slotKey)) ? '↻ Séance déjà enregistrée : contenu prévu modifié. Absents, observations et statuts sont gardés.' : '⚠ Une séance existe déjà pour ce créneau. Elle sera remplacée.'}</div>`:''}
   `;
   extra.appendChild(info);
+  try{ const _pcS=_pcBlocSeance(curCls, slotKey, (typeof getCurrentGrpId==='function') ? getCurrentGrpId(curCls, slotKey) : ''); if(_pcS) extra.appendChild(_pcS); }catch(e){ console.warn('[pour ce cours]', e); }   // V11.6.78
 
   // ── §5.31 Section "🏆 Évaluation prévue" déplacée dans buildTachesChecklist
   // (S27 patch 1) : intégrée en première position du bloc COURS1 avec un fond
@@ -64505,6 +64507,28 @@ function _pcLignesVolet(cls, slotKey, grp){
     cb.onchange=()=>{ try{ const B=_bnStore(); B.textes[l.onglet]=_bnBasculer(B.textes[l.onglet]||'', l.i); saveS(); }catch(e){} nm.style.textDecoration=cb.checked?'line-through':''; nm.style.opacity=cb.checked?'.5':''; cb.disabled=true; };
     r.appendChild(cb); r.appendChild(nm); L.push(r); });
   return L;
+}
+/** V11.6.78 — Lignes du bloc-notes d'une classe datées d'un jour, FAITES comprises (les non faites d'abord). Pure. */
+function _bnLignesDuJourToutes(lignes, cls, dateStr){
+  return _bnLignesDuJour(lignes, cls, dateStr).concat(_bnLignesDuJour((lignes||[]).filter(l=>l && l.fait).map(l=>Object.assign({}, l, {fait:false})), cls, dateStr).map(l=>Object.assign(l, {fait:true})));
+}
+/** V11.6.78 — Fenêtre Séance : bloc « ➡️ Pour ce cours » (note du cours précédent + lignes du bloc-notes du jour, cochables,
+ *  même coche que le volet droit). Une ligne cochée reste affichée, barrée : on peut la décocher. null si rien. createElement. */
+function _pcBlocSeance(cls, slotKey, grp){
+  const note=_pcNotePrecedent(cls, slotKey, grp), d=String(slotKey||'').slice(0,10), L=[];
+  try{ const B=_bnStore(), ctx=_bnCtx(); B.onglets.forEach(t=>_bnLignesDuJourToutes(_bnLignes(B.textes[t.id]||'', ctx), cls, d).forEach(l=>L.push(Object.assign(l, {onglet:t.id})))); }catch(e){ console.warn('[pour ce cours]', e); }
+  if(!note && !L.length) return null;
+  const E=(css, txt)=>{ const x=document.createElement('div'); x.style.cssText=css; if(txt!=null) x.textContent=txt; return x; };
+  const w=E('margin-bottom:10px;padding:8px 10px;background:#F0FDF4;border:1px solid #BBF7D0;border-left:4px solid #16A34A;border-radius:var(--r1);color:#19170E'); w.id='sc-pour-ce-cours';
+  w.appendChild(E('font-size:11px;font-weight:800;color:#166534;margin-bottom:4px','➡️ Pour ce cours'));
+  if(note){ const p=String(note.prev).slice(0,10).split('-');
+    w.appendChild(E('font-size:10.5px;font-weight:700;color:#166534','Noté au cours du '+(p[2]||'')+'/'+(p[1]||'')));
+    w.appendChild(E('font-size:12px;line-height:1.45;white-space:pre-wrap;margin-bottom:'+(L.length?'5px':'0'), note.texte)); }
+  const maj=()=>{ try{ renderVoletDroit(); }catch(e){} try{ _bnBoutonPdc(); }catch(e){} };
+  L.forEach(l=>{ const x=_bnEchElement(l, {taille:12, css:'padding:2px 0', apres:maj});
+    if(l.fait){ const cb=x.querySelector('input'), s=x.querySelector('span'); cb.checked=true; s.style.textDecoration='line-through'; s.style.opacity='.5'; }
+    w.appendChild(x); });
+  return w;
 }
 /** V11.5.37 — Ajoute une ligne à un champ du modal Séance (texte existant conservé). Pure. */
 function _bnAjoutTexte(base, txt){ const b=String(base||'').replace(/\s+$/,''), t=String(txt||'').trim(); return t ? (b ? b+'\n'+t : t) : b; }
