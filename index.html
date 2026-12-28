@@ -5015,7 +5015,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.78';
+const APP_VERSION = 'v11.6.79';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -15440,6 +15440,9 @@ function _espAFaireItems(){
       add({cle:'prep|'+d, ech:_espEcheance(d, t), ic:'🗓️', titre:'Préparer '+L.length+' cours', detail:_espDateCourte(d)+' · '+L.map(c=>String(c.cls).toUpperCase()).join(', '), sig:L.length, action:['Saisir', ()=>_espOuvrirCours(L[0])]}); });
   });
   src('fiches', ()=>{ const n=(typeof _tirageNbFichesTotal==='function') ? _tirageNbFichesTotal() : 0; if(n) add({cle:'fiches', ech:'semaine', ic:'📝', titre:n+' fiche'+(n>1?'s':'')+' d’évaluation à compléter', detail:'tirages au sort', sig:n, action:['Ouvrir', ()=>openFichesACompleter()]}); });
+  src('cahiers', ()=>{ _cahARepresenter(t).forEach(x=>{ const n=x.eleves.length;   // V11.6.79
+    add({cle:'cah|'+x.cls, ech:x.date ? _espEcheance(x.date, t) : 'tard', ic:'📓', titre:n+' cahier'+(n>1?'s':'')+' à représenter', detail:String(x.cls).toUpperCase()+' · demandé'+(n>1?'s':'')+' depuis le '+_espDateCourte(x.depuis)+(x.date ? ' · prochain cours : '+(x.date===t ? 'aujourd’hui' : _espDateCourte(x.date)) : ''),
+      sig:x.eleves.map(e=>e.uid+e.depuis).sort().join(','), action:['Cahiers', ()=>{ closeEspaceProf(); openCahiers({cls:x.cls}); }]}); }); });
   src('RRUPN', ()=>{ let n=0; Object.values(S.suiviAcces||{}).forEach(c=>Object.values(c||{}).forEach(u=>Object.values(u||{}).forEach(d=>{ if(d && d.reiniDemandes) n+=d.reiniDemandes.filter(r=>!r.effectue).length; })));
     if(n) add({cle:'rrupn', ech:'semaine', ic:'🔐', titre:n+' réinitialisation'+(n>1?'s':'')+' d’accès numérique', detail:'demandes en attente', sig:n, action:['Ouvrir', ()=>{ closeEspaceProf(); openSuivi(); showRupnTab('demandes'); }]}); });
   src('EBEP', ()=>{
@@ -16988,6 +16991,14 @@ function renderRappelsBandeau(){
       count: nbFiches,
       onclick: () => openFichesACompleter()
     });
+  }
+
+  // ── V11.6.79 — cahiers à représenter aux cours d'aujourd'hui ──
+  let cahJ=[]; try{ cahJ=_cahARepresenter(_appToday()).filter(x=>x.nJour); }catch(e){ console.warn('[cahiers] à représenter', e); }
+  if(cahJ.length){
+    const nC=cahJ.reduce((a,x)=>a+x.nJour, 0);
+    pillsLeft.push({ cls:'pill-fiches', icon:'📓', label:'Cahier'+(nC>1?'s':'')+' à revoir aujourd’hui ('+cahJ.map(x=>String(x.cls).toUpperCase()).join(', ')+')', count:nC,
+      onclick:()=>openCahiers({cls:cahJ.length===1 ? cahJ[0].cls : null}) });
   }
 
   // ── Pastille 2 : tâches reportées à replacer (RAPPEL1 — données futures) ──
@@ -44369,7 +44380,7 @@ function renderApp(){
     // l'onclick=toggleLayout perdu en mode ON, et normalise layout (si on sortait
     // d'un custom, layout pouvait être 'customN' → ramener à 'classic').
     if(layout!=='classic' && layout!=='ilots' && !(typeof _s2Est==='function' && _s2Est(layout))) layout='classic';
-    if(typeof _s2Normaliser==='function') layout=_s2Normaliser(layout, _s2Actif(), _s2NbIlots(getCls()), _s2Salle());   // V11.5.94 — nouvelle salle ; V11.6.14 — salle 3
+    if(typeof _s2Normaliser==='function') layout=_s2Normaliser(layout, _s2Actif(), _s2NbVue(getCls()), _s2Salle());   // V11.5.94 — nouvelle salle ; V11.6.14 — salle 3
     const _bl=document.getElementById('btn-lay');
     if(_bl){
       _bl.style.background='#F0FAF0';
@@ -50581,7 +50592,18 @@ function _s2Actif(){ const r=(typeof S!=='undefined' && S && S.reglages) || {}; 
 function _s2Salle(){ return _s2Actif() ? 3 : 1; }
 /** V11.6.14 — salle 3 : tables dessinées (explication des premiers cours) ; par défaut oui. */
 function _s3Tables(){ const r=(typeof S!=='undefined' && S && S.reglages) || {}; return r.salle3Tables!==false; }
-function _s2NbIlots(h){ return (h && h.nbIlots===8) ? 8 : 7; }
+/** Îlots de la classe (téléphone, rotation, plan ouvert en premier) : son réglage ⚙. V11.6.79 — si ce plan est vide et l'autre
+ *  rempli, c'est l'autre qui sert. Pure. */
+function _s2NbIlots(h){
+  const n=(h && h.nbIlots===8) ? 8 : 7, s=(h && h.seatsS2) || {}, plein=(k)=>Array.isArray(s['ilots'+k+'s3']) && s['ilots'+k+'s3'].some(Boolean);
+  return (!plein(n) && plein(15-n)) ? 15-n : n;
+}
+/** V11.6.79 — Plan suivant du bouton : Classique → Îlots 7 → Îlots 8 → Classique. '' hors salle de techno. Pure. */
+function _s3Suivant(l){ return ({classic3:'ilots7s3', ilots7s3:'ilots8s3', ilots8s3:'classic3'})[l] || ''; }
+let _s2VueChoisie='';   // classe ou groupe dont la vue 7 / 8 vient d'être choisie à la main (les autres s'ouvrent sur leur réglage)
+function _s2CleVue(){ return [typeof curGrpInter!=='undefined' && curGrpInter || '', typeof curGroupeId!=='undefined' && curGroupeId || '', curCls||''].join('|'); }
+/** Nombre d'îlots à AFFICHER : la vue choisie pour cette classe, sinon son réglage. */
+function _s2NbVue(h){ return (_s2VueChoisie===_s2CleVue() && _s2EstIlots(layout)) ? (/^ilots8/.test(layout) ? 8 : 7) : _s2NbIlots(h); }
 function _s2IlotsDe(h){ return _s2NbIlots(h)===8 ? 'ilots8s3' : 'ilots7s3'; }
 /** Places d'une géométrie de la nouvelle salle (créées / complétées à la volée). */
 function _s2Seats(h, l){
@@ -50611,6 +50633,7 @@ function _s2Normaliser(l, actif, nb, salle){
 function _s2Libelle(l){ return ({classic:'Classique', ilots:'Îlots', classic2:'Classique 2', ilots7:'Îlots 7', ilots8:'Îlots 8', classic3:'Classique 3', ilots7s3:'Îlots 7 (salle 3)', ilots8s3:'Îlots 8 (salle 3)'})[l] || l; }
 /** Libellé du bouton de bascule (il annonce la vue d'arrivée). */
 function _s2BoutonLay(){
+  if(typeof _s3Suivant==='function' && _s3Suivant(layout)) return ({classic3:'⊞ Classique', ilots7s3:'⬡ Îlots 7', ilots8s3:'⬡ Îlots 8'})[_s3Suivant(layout)];   // V11.6.79
   if(layout==='classic2' || layout==='classic3') return '⬡ Îlots';
   if(_s2EstIlots(layout)) return /s3$/.test(layout) ? '⊞ Classique 3' : '⊞ Classique 2';
   return layout==='classic' ? '⬡ Îlots' : '⊞ Classique';
@@ -50948,7 +50971,7 @@ function _s2PorteurCourant(){
 }
 /** Choix du sens (createElement). */
 function _s2SyncChoix(){
-  const h=_s2PorteurCourant(); if(!h) return; const il=_s2IlotsDe(h), nil=_s2Libelle(il), s3=/s3$/.test(il), cl=s3 ? 'classic3' : 'classic2', ncl=_s2Libelle(cl);   // V11.6.14
+  const h=_s2PorteurCourant(); if(!h) return; const il=(_s2EstIlots(layout) && /s3$/.test(layout)) ? layout : _s2IlotsDe(h), nil=_s2Libelle(il), s3=/s3$/.test(il), cl=s3 ? 'classic3' : 'classic2', ncl=_s2Libelle(cl);   // V11.6.14
   document.getElementById('mt').textContent='Synchroniser les places';
   document.getElementById('mb').textContent='Choisissez le sens. Les places de la vue d’arrivée sont remplacées ; la vue de départ ne bouge pas.';
   document.getElementById('mok').style.display='none';
@@ -50961,6 +50984,9 @@ function _s2SyncChoix(){
     extra.appendChild(b); };
   btn('s2-sync-vers-ilots', ncl+' → '+nil, il==='ilots7s3' ? 'Chaque équipe reçoit sa table et sa table solo ; les élèves de l’EQ8 se partagent entre l’EQ2 et l’EQ1.' : s3 ? 'Chacun garde sa place dans son îlot (ordinateur, petit côté, grand côté) ; les élèves de l’allée vont aux places libres les plus proches.' : 'Chaque îlot reçoit la grande table de l’équipe et sa table rattachée (centre ou petite table) ; table de l’équipe 8 : places volantes en îlots 7.', cl, il);
   btn('s2-sync-vers-classique', nil+' → '+ncl, il==='ilots7s3' ? 'Chaque équipe retourne à sa table et à sa table solo ; l’EQ2 et l’EQ1 remplissent la table EQ8.' : s3 ? 'Chacun garde sa place dans son îlot ; les autres vont aux places libres les plus proches (allée comprise).' : 'Chaque îlot retourne à la grande table de l’équipe et à sa table rattachée.', il, cl);
+  if(s3 && layout==='classic3'){ const x=(il==='ilots8s3') ? 'ilots7s3' : 'ilots8s3', nx=_s2Libelle(x);   // V11.6.79 — l'autre plan en îlots
+    btn('s2-sync-vers-ilots-2', ncl+' → '+nx, 'Le plan '+nx+' est refait à partir de '+ncl+'.', cl, x);
+    if(_s2Seats(h, x).some(Boolean)) btn('s2-sync-vers-classique-2', nx+' → '+ncl, 'Le plan '+ncl+' est refait à partir de '+nx+'.', x, cl); }
   document.getElementById('mbg').classList.add('open');
 }
 /** Positions à l'écran (et pour le PDF). o = {nb, nSt, seats}. Pure (lit les constantes du plan). */
@@ -51360,12 +51386,12 @@ function renderSalle2(area){
   bar.style.cssText='position:absolute;left:12px;top:-24px;display:'+(_s2MenuOuvert ? 'flex' : 'none')+';flex-wrap:wrap;align-items:center;gap:6px;width:max-content;max-width:380px;padding:10px 12px;font-size:12px;font-weight:700;color:var(--tx2);background:var(--sur);border:1px solid var(--brd);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.18)';
   ouvrir.onclick=()=>{ _s2MenuOuvert=!_s2MenuOuvert; bar.style.display=_s2MenuOuvert ? 'flex' : 'none'; ouvrir.setAttribute('aria-expanded', String(_s2MenuOuvert)); };
   if(_s2EstIlots(lay)){
-    bar.appendChild(document.createTextNode('Îlots :'));
+    bar.appendChild(document.createTextNode('Îlots de la classe :'));
     [7,8].forEach(n=>{ const b=document.createElement('button'); b.type='button'; b.id='s2-ilots-'+n;
       const on=(_s2NbIlots(cls)===n);
       b.style.cssText='padding:3px 10px;border-radius:6px;font:inherit;font-weight:800;cursor:pointer;border:1.5px solid #111418;'+(on ? 'background:#111418;color:#fff' : 'background:#fff;color:#111418');
-      b.textContent=n+' îlots'; b.onclick=()=>_s2ChoisirNbIlots(n); bar.appendChild(b); });
-    { const autre=lay==='ilots8' ? 7 : 8, b=document.createElement('button'); b.type='button'; b.id='s2-reprendre78';   // V11.5.106
+      b.title='Plan à '+n+' îlots : celui de la classe à l’ouverture, sur téléphone et pour la rotation'; b.textContent=n+' îlots'; b.onclick=()=>_s2ChoisirNbIlots(n); bar.appendChild(b); });
+    { const autre=/^ilots8/.test(lay) ? 7 : 8, b=document.createElement('button'); b.type='button'; b.id='s2-reprendre78';   // V11.5.106
       b.style.cssText='margin-left:6px;padding:3px 10px;border-radius:6px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid #1D4ED8;background:var(--sur);color:#1D4ED8';
       b.textContent='⇄ Reprendre les '+autre+' îlots'; b.title='Copie ici le plan à '+autre+' îlots (chaque équipe garde son îlot ; le plan à '+autre+' îlots reste intact)';
       b.onclick=()=>_s2Reprendre78(); bar.appendChild(b); }
@@ -51435,7 +51461,7 @@ function renderSalle2(area){
 function _s2ChoisirNbIlots(n){
   const c=getCls(); if(!c) return;
   c.nbIlots=(n===8) ? 8 : 7;
-  if(_s2EstIlots(layout)) layout=_s2IlotsDe(c);
+  if(_s2EstIlots(layout)){ layout=(n===8) ? 'ilots8s3' : 'ilots7s3'; _s2VueChoisie=_s2CleVue(); }   // V11.6.79 — même si ce plan est encore vide
   saveS(); renderApp();
 }
 /** Passe à la salle de techno (désactive le plan universel ; les dispositions personnelles restent en mémoire). V11.6.77 : plus de choix entre trois salles. */
@@ -53826,11 +53852,16 @@ function _doRandomPlace(cls, con, separerSpacing, mixOptions){
   }
 }
 function toggleLayout(){
-  if(typeof _s2Est==='function' && (_s2Actif() || _s2Est(layout))) layout=_s2EstIlots(layout) ? 'classic3' : _s2IlotsDe(getCls());   // V11.5.94 ; V11.6.14 — salle 3
+  const suiv=(typeof _s3Suivant==='function' && _s2Actif()) ? _s3Suivant(layout) : '';   // V11.6.79 — Classique → Îlots 7 → Îlots 8
+  if(suiv){ layout=suiv; _s2VueChoisie=_s2CleVue(); }
+  else if(typeof _s2Est==='function' && (_s2Actif() || _s2Est(layout))) layout=_s2EstIlots(layout) ? 'classic3' : _s2IlotsDe(getCls());   // V11.5.94 ; V11.6.14 — salle 3
   else layout=layout==='classic'?'ilots':'classic';
   const lbl=document.getElementById('btn-lay-lbl');
   if(lbl) lbl.textContent=(typeof _s2Libelle==='function') ? _s2Libelle(layout) : (layout==='classic'?'Classique':'Îlots');
   renderApp();
+  if(suiv && _s2EstIlots(suiv)) try{ const h=_s2PorteurCourant(), a=(suiv==='ilots8s3') ? 7 : 8;   // plan vide : dire comment le remplir
+    if(h && !(getCls().seats||[]).some(Boolean) && _s2Seats(h, 'ilots'+a+'s3').some(Boolean)) showDropToast('ℹ️ Plan à '+(15-a)+' îlots vide : ⚙ › « Reprendre les '+a+' îlots » pour le remplir');
+    else if(h && !(getCls().seats||[]).some(Boolean) && _s2Seats(h, 'classic3').some(Boolean)) showDropToast('ℹ️ Plan à '+(15-a)+' îlots vide : ⋯ Plus › « Sync class.↔îlot » pour le remplir'); }catch(e){}
 }
 // V020-v181.8.1 — PdC Universel : bascule vers un layout précis (remplace toggleLayout binaire
 // quand le mode universel est actif). Persiste dans S.cl[curCls].activeLayoutId puis re-render.
@@ -55395,9 +55426,9 @@ function showAboutModal(){
     ['🧾 Fiches retour', 'décembre 2026',
      'Une fiche par élève : note, niveaux par compétence, points par question, commentaire proposé et modifiable. De 1 à 4 fiches par page A4.'],
     ['🪑 Plan de classe', 'décembre 2026',
-     'Salle 3 de techno, îlots en L avec tables dessinées ; rotation des 7 équipes, en îlots comme en classique ; seule la tuile d’un élève qui a des statuts s’agrandit ; pastille EBEP sur la place. Sujets A / B un jour de contrôle. Plan d’évaluation enregistré dès sa création, plans temporaires des deux demi-groupes conservés. Une seule salle de techno ; sur téléphone, 7 ou 8 équipes et la vue rang par rang du plan universel.'],
+     'Salle 3 de techno, îlots en L avec tables dessinées ; rotation des 7 équipes, en îlots comme en classique ; seule la tuile d’un élève qui a des statuts s’agrandit ; pastille EBEP sur la place. Sujets A / B un jour de contrôle. Plan d’évaluation enregistré dès sa création, plans temporaires des deux demi-groupes conservés. Une seule salle de techno, avec un bouton qui passe de Classique à 7 puis 8 îlots ; sur téléphone, 7 ou 8 équipes et la vue rang par rang du plan universel.'],
     ['📓 Suivi des cahiers', 'décembre 2026',
-     'Ramasser 5 prioritaires, une sélection ou toute la classe ; « Tout OK » par élève. Moyenne de cahier sur 5 avec « Bon ordre », exportable vers Pronote, hors moyenne des évaluations.'],
+     'Ramasser 5 prioritaires, une sélection ou toute la classe ; « Tout OK » par élève. Moyenne de cahier sur 5 avec « Bon ordre », exportable vers Pronote, hors moyenne des évaluations. Les cahiers à représenter sont rappelés dans « À faire » et, le jour du cours, sur l’accueil.'],
     ['📋 Cahier de texte et séances', 'décembre 2026',
      'L’évaluation faite apparaît dans le cahier de texte, dans le bon chapitre. « À reprendre » sans doublons, avec un bouton Ménage. Les séances non enregistrées ne réclament que les cours où vous avez saisi quelque chose. Un cours déjà enregistré se corrige après coup (« ✏️ Modifier ce qui était prévu »), puis la séance se réenregistre. La fenêtre Séance rappelle ce qui était noté « Pour ce cours », à cocher.'],
     ['🔎 Bilan de classe et séance précédente', 'décembre 2026',
@@ -81495,6 +81526,29 @@ function _cahDonnees(per){
   return {crits, parCls, du, au};
 }
 
+/** V11.6.79 — Prochain cours où revoir le cahier d'un élève : 1er cours non annulé à partir d'aujourd'hui, APRÈS le jour de la
+ *  demande, pour toute la classe ou son demi-groupe. cours = [{dateStr, debut, annule, gid}], groupesDe = {gid: [uid]}. Pure. */
+function _cahProchainCours(uid, depuis, cours, groupesDe, today){
+  return (cours||[]).filter(c=>c && !c.annule && c.dateStr>=today && c.dateStr>depuis && (!c.gid || ((groupesDe||{})[c.gid]||[]).indexOf(uid)>=0))
+    .sort((a,b)=>(a.dateStr+a.debut).localeCompare(b.dateStr+b.debut))[0] || null;
+}
+/** V11.6.79 — Cahiers « à mettre à jour et à représenter », une entrée par classe : {cls, eleves:[{uid, depuis, date}], depuis, date, nJour}.
+ *  date = premier cours où les revoir ('' si aucun) ; nJour = élèves à revoir aujourd'hui. */
+function _cahARepresenter(today){
+  const rel=_cahReleves(S, _tirageCahierCrit()); if(!rel.some(x=>x.maj)) return [];
+  const RI=_cahParEleve(rel), out=[];
+  _cahClasses().forEach(cls=>{
+    const E=_espUidsClasse(cls).map(u=>RI[u] ? _cahEtat(u, RI[u], [], null, null) : null).filter(e=>e && e.maj); if(!E.length) return;
+    let slots=[]; try{ slots=buildYearSlots(cls)||[]; }catch(e){}
+    const G={}, cours=slots.filter(s=>s && s.dateStr>=today).map(s=>{ const gid=_numPublicDuSlot(s);
+      if(gid && !G[gid]) G[gid]=(((S.groupes||{})[gid]||{}).students||[]).map(x=>(x && typeof x==='object') ? x.uid : x);
+      return {dateStr:s.dateStr, debut:s.debut||'', gid, annule:(typeof isSlotCancelled==='function') ? !!isSlotCancelled(s.dateStr, s.debut, cls) : false}; });
+    const el=E.map(e=>{ const c=_cahProchainCours(e.uid, e.majDepuis, cours, G, today); return {uid:e.uid, depuis:e.majDepuis, date:c ? c.dateStr : ''}; });
+    out.push({cls, eleves:el, depuis:el.map(x=>x.depuis).sort()[0], date:el.map(x=>x.date).filter(Boolean).sort()[0]||'', nJour:el.filter(x=>x.date===today).length});
+  });
+  return out;
+}
+
 /* ── Couleurs : celles des compétences (journal, Ctrl+K) ── */
 function _cahCarre(niv, taille){
   const n=_tirageNiveau(niv); const s=document.createElement('span');
@@ -81517,7 +81571,7 @@ function openCahiers(o){
   pg=_tasEl('div','position:fixed;inset:0;z-index:465;background:var(--bg);color:var(--tx);display:flex;flex-direction:column;font-family:"DM Sans",sans-serif'); pg.id='cah-page';
   document.body.appendChild(pg); _cahRendre();
 }
-function closeCahiers(){ const pg=document.getElementById('cah-page'); if(pg) pg.remove(); try{ _cahTuileMaj(); }catch(e){} }
+function closeCahiers(){ const pg=document.getElementById('cah-page'); if(pg) pg.remove(); try{ _cahTuileMaj(); }catch(e){} try{ renderRappelsBandeau(); }catch(e){} }
 document.addEventListener('keydown', e=>{
   if(e.key!=='Escape' || !document.getElementById('cah-page')) return;
   const m=document.getElementById('mbg'); if(m && getComputedStyle(m).display!=='none') return;
