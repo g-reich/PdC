@@ -1360,6 +1360,7 @@ body.is-phone .tb-r2-pill.tb-r2-ea{display:none}
 /* V020-v181.8.3 — PdC Universel : masquage du bouton "Sync class.↔îlot" du menu+
    quand mode actif (synchro classique↔îlots retirée par décision Q1). */
 body.pdc-univ-on .pmcard[onclick*="syncLayouts"]{display:none}
+body.pdc-univ-cur-is-custom .pmcard[onclick*="openRotatePlacesModal"]{display:none}   /* V11.6.77 — rotation : salle de techno seulement */
 /* V020-v181.8.5 — PdC Universel : éditeur de layout custom (modal large) */
 .lay-ed-wrap{display:flex;flex-direction:column;gap:14px;width:100%}
 .lay-ed-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:18px;padding:10px 12px;background:var(--sur2);border-radius:var(--r2);border:1px solid var(--brd)}
@@ -2450,6 +2451,23 @@ body:not(.is-phone-landscape) .pcm-body.v-ilots .pcm-ilot{
   /* En portrait, ignorer les grid-area inline */
 }
 
+/* V11.6.77 — plan universel sur téléphone : rang par rang */
+.pcm-uni{display:flex;flex-direction:column;gap:4px;min-height:100%}
+.pcm-rang{display:flex;gap:4px;flex:1 0 auto}
+.pcm-rang-n{width:24px;flex:0 0 24px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#615C50}
+.pcm-rang-p{flex:1;min-width:0;display:grid;gap:3px;grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
+.pcm-case{min-width:0;display:flex}
+.pcm-case .pcm-seat{flex:1;min-width:0;min-height:40px;border:1px solid var(--brd2);border-radius:6px}
+body:not(.is-phone-landscape) .pcm-uni{gap:12px}
+.pcm-tableau{margin-left:28px;background:#19170E;color:#fff;border-radius:5px;text-align:center;font-size:11px;line-height:20px}
+body.is-phone-landscape .pcm-uni-pos .pcm-rang-p{grid-template-columns:var(--c)}
+body.is-phone-landscape .pcm-uni-pos .pcm-case{grid-column:var(--k)}
+body.is-phone-landscape .pcm-body.v-ilots:has(.pcm-uni){height:calc(100vh - 110px)}
+/* V11.6.77 — salle de techno : 4 équipes par rangée (3 en bas s'il y en a 7), 5e élève sur toute la largeur */
+body.is-phone-landscape .pcm-body.v-ilots .pcm-grid.pcm-s3{grid-template-columns:repeat(12, 1fr);grid-template-rows:none;grid-auto-rows:minmax(min-content, 1fr)}
+body.is-phone-landscape .pcm-s3 .pcm-ilot-seats{grid-template-rows:none;grid-auto-rows:1fr}
+.pcm-s3 .pcm-ilot:not(.pcm-allee) .pcm-seat:nth-child(5){grid-column:1 / -1}
+body.is-phone-landscape .pcm-s3 .pcm-allee .pcm-ilot-seats{grid-template-columns:repeat(4, 1fr)}
 .pcm-ilot{border-radius:8px;overflow:hidden;background:#fff;display:flex;flex-direction:column;min-height:0}
 .pcm-ilot-hdr{
   padding:4px 10px;font-size:11px;font-weight:500;
@@ -4450,7 +4468,7 @@ window._simHandleDisable = _simHandleDisable;
                 <span id="pmi-groupes-zone"></span>
                 <button class="pmcard" id="pmi-gender" onclick="toggleGenderColors();closePlusMenu()"><span class="pmcard-ic">🎨</span>F / G</button>
                 <button class="pmcard" id="pmi-pdc-proj" onclick="pdcProjeter();closePlusMenu()" title="Projeter le plan sur l’écran étendu (sans les outils)"><span class="pmcard-ic">📽</span>Projeter</button>
-                <button class="pmcard" id="pmi-salle2" onclick="toggleSalle2();closePlusMenu()" title="Choisir la salle de techno (1 : ancienne, 2 : Classique 2 et îlots 7 / 8, 3 : salle tournée) : chaque salle garde ses plans"><span class="pmcard-ic">🏫</span><span id="pmi-salle2-lb">Salle</span></button>
+                <button class="pmcard" id="pmi-salle2" onclick="toggleSalle2();closePlusMenu()" title="Utiliser la salle de techno (Classique 3 et 7 ou 8 îlots) à la place du plan de classe universel"><span class="pmcard-ic">🏫</span><span id="pmi-salle2-lb">Salle de techno</span></button>
               </div>
 
               <div class="pm-zone pm-zone--verifs">
@@ -4997,7 +5015,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.76';
+const APP_VERSION = 'v11.6.77';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -7563,7 +7581,53 @@ function _pcmComputeLayout(cls){
   return { eq5Row, floats };
 }
 
+/** Une place de la vue téléphone (îlots fixes, volantes, salle de techno). */
+function _pcmSeatHtml(stuId, isFloatSeat){
+  if(!stuId) return '<div class="pcm-seat empty'+(isFloatSeat?' pcm-seat-float':'')+'"></div>';
+  const lbl    = (typeof getSeatLabel==='function') ? getSeatLabel(stuId) : stuId;
+  const keys   = _pcmStuStatutKeys(stuId);
+  const sevCss = _pcmSeverityCss(keys);
+  const badgeSev = _pcmSeverityBadge(keys, (curSlotKey && typeof _avtNiveau==='function') ? _avtNiveau(getStatutsMap(), stuId) : 0);
+  const pc    = (typeof getParticipations==='function') ? getParticipations(stuId) : 0;
+  const pcCls = pc===0?'':(pc===1?' pc1':(pc===2?' pc2':' pc3'));
+  const pBadge='<span class="seat-partic-badge'+(pc>0?' has-partic':'')+pcCls+'">'+(pc>0?String(pc):'')+'</span>';
+  const isAbs = keys.includes('absent');
+  const minusBtn = '<button class="pcm-partic-minus" type="button"'
+    + (isAbs?' data-absent="1"':'')
+    + ' title="-1 participation"'
+    + ' onclick="event.stopPropagation();changeParticipation(\''+escapeHtml(stuId).replace(/'/g,"\\'")+'\',-1);">−</button>';
+  const sEsc = escapeHtml(stuId).replace(/'/g,"\\'");
+  return '<div class="pcm-seat '+sevCss+(isFloatSeat?' pcm-seat-float':'')+'" data-stu="'+escapeHtml(stuId)+'" data-popup-anchor="'+escapeHtml(stuId)+'"'
+    + ' onclick="_pcmStuClick(\''+sEsc+'\',event)">'
+    + pBadge
+    + '<div class="pcm-seat-lbl">'+escapeHtml(lbl)+'</div>'
+    + badgeSev
+    + minusBtn
+    + '</div>';
+}
+/* ═══ V11.6.77 — VUE TÉLÉPHONE, SALLE DE TECHNO : 7 ou 8 équipes selon la classe (demande de Nj, 28/12) ═══ */
+/** {eqs:[{eq, places}], n} dans l'ordre de la salle (EQ4 → EQ7 puis EQ3 → EQ1), ou null avec le plan universel. Une équipe = ses
+    4 places et sa volante si elle est occupée ; « Allée » seulement si quelqu'un y est. Îlots vides : équipes déduites de Classique 3. */
+function _pcmSalle3(cls){
+  if(typeof _s2Salle!=='function' || _s2Salle()!==3 || (typeof _uniLd==='function' && _uniLd())) return null;
+  const lay=_s2IlotsDe(cls), G=S2_GEO[lay]; let a=_seatsForLayoutId(lay);
+  if(!a.some(Boolean)){ const c=_seatsForLayoutId('classic3'); if(c.some(Boolean)) a=_s2Synchro(c, 'classic3', lay); }
+  const eqs=G.ilots.map(x=>{ const u=x.idx, v=a[G.volantes[G.volEq.indexOf(x.eq)]], L=[u[0],u[2],u[1],u[3]].map(i=>a[i]||null); if(v) L.push(v); return {eq:x.eq, places:L}; });
+  const al=G.centre.map(i=>a[i]).filter(Boolean); if(al.length) eqs.push({eq:'Allée', places:al});
+  return {eqs, n:eqs.reduce((s,x)=>s+x.places.filter(Boolean).length, 0)};
+}
+function _pcmCouleur(eq){ return IC[eq] || (eq==='EQ8' ? S2_IC8 : {bg:'#615C50',tx:'#fff'}); }
+function _pcmIlotsSalle3Html(P){
+  const E=P.eqs.filter(x=>x.eq!=='Allée').length;
+  return '<div class="pcm-grid pcm-s3">'+P.eqs.map((x,k)=>{
+    const c=_pcmCouleur(x.eq), nom=(x.eq==='EQ8') ? 'Orange' : _PCM_EQ_LBL[x.eq], large=(x.eq==='Allée') ? 12 : (k<4 || E===8) ? 3 : 4;
+    return '<div class="pcm-ilot'+(x.eq==='Allée' ? ' pcm-allee' : '')+'" style="grid-column:span '+large+'">'
+      +'<div class="pcm-ilot-hdr" style="background:'+c.bg+';color:'+c.tx+'"><span>'+x.eq+(nom ? ' · '+nom : '')+'</span><span class="pcm-ilot-hdr-count">'+x.places.filter(Boolean).length+'</span></div>'
+      +'<div class="pcm-ilot-seats" style="background:'+c.bg+'">'+x.places.map(u=>_pcmSeatHtml(u, false)).join('')+'</div></div>'; }).join('')+'</div>';
+}
+
 function _pcmRenderIlotsHtml(cls){
+  { const P=_pcmSalle3(cls); if(P) return _pcmIlotsSalle3Html(P); const U=_pcmUni(cls); if(U) return _pcmUniHtml(U); }   // V11.6.77
   // V020-v181.7.3 — Refonte complète : grille CSS 6 colonnes × 6 lignes
   // reproduisant la disposition desktop. EQ5 positionnée dynamiquement
   // selon les volants. Les 2 tables volantes (indices 2 et 27) sont
@@ -7572,29 +7636,7 @@ function _pcmRenderIlotsHtml(cls){
   const seatsIlot = cls.seatsIlot || [];
   const layout = _pcmComputeLayout(cls);
   // Helper : rendu d'un siège élève (réutilisé pour îlots fixes ET volants)
-  const renderSeat = (stuId, isFloatSeat) => {
-    if(!stuId) return '<div class="pcm-seat empty'+(isFloatSeat?' pcm-seat-float':'')+'"></div>';
-    const lbl    = (typeof getSeatLabel==='function') ? getSeatLabel(stuId) : stuId;
-    const keys   = _pcmStuStatutKeys(stuId);
-    const sevCss = _pcmSeverityCss(keys);
-    const badgeSev = _pcmSeverityBadge(keys, (curSlotKey && typeof _avtNiveau==='function') ? _avtNiveau(getStatutsMap(), stuId) : 0);
-    const pc    = (typeof getParticipations==='function') ? getParticipations(stuId) : 0;
-    const pcCls = pc===0?'':(pc===1?' pc1':(pc===2?' pc2':' pc3'));
-    const pBadge='<span class="seat-partic-badge'+(pc>0?' has-partic':'')+pcCls+'">'+(pc>0?String(pc):'')+'</span>';
-    const isAbs = keys.includes('absent');
-    const minusBtn = '<button class="pcm-partic-minus" type="button"'
-      + (isAbs?' data-absent="1"':'')
-      + ' title="-1 participation"'
-      + ' onclick="event.stopPropagation();changeParticipation(\''+escapeHtml(stuId).replace(/'/g,"\\'")+'\',-1);">−</button>';
-    const sEsc = escapeHtml(stuId).replace(/'/g,"\\'");
-    return '<div class="pcm-seat '+sevCss+(isFloatSeat?' pcm-seat-float':'')+'" data-stu="'+escapeHtml(stuId)+'" data-popup-anchor="'+escapeHtml(stuId)+'"'
-      + ' onclick="_pcmStuClick(\''+sEsc+'\',event)">'
-      + pBadge
-      + '<div class="pcm-seat-lbl">'+escapeHtml(lbl)+'</div>'
-      + badgeSev
-      + minusBtn
-      + '</div>';
-  };
+  const renderSeat = _pcmSeatHtml;
   // Helper : rendu d'une cellule d'îlot 2×2 (4 sièges)
   const renderIlot = (eq, gridArea) => {
     const idxs = ILOT_MAP[eq] || [];
@@ -7683,7 +7725,7 @@ function _pcmRowHtml(stuId, eqKey, isFloat){
   // V020-v181.6.4 — Idem cellule îlot : badge et bouton − toujours dans le DOM.
   // V020-v181.7.3 — Paramètre isFloat : rendu spécifique pour tables volantes
   // (badge avec étoile ★, fond jaune-pâle, marqueur "vol.").
-  const colors = IC[eqKey] || {bg:'#888',tx:'#fff'};
+  const colors = _pcmCouleur(eqKey);
   const lbl    = (typeof getSeatLabel==='function') ? getSeatLabel(stuId) : stuId;
   const keys   = _pcmStuStatutKeys(stuId);
   const sevCss = _pcmSeverityCss(keys);
@@ -7743,6 +7785,12 @@ function _pcmRenderListeHtml(cls){
       items.push({stuId, eq:eqAttached, isFloat:true});
     }
   };
+  const _U=_pcmUni(cls);   // V11.6.77 — plan universel : ordre alphabétique, avec le rang (– = pas placé)
+  if(_U){ const rg={}; _U.rangs.forEach(x=>x.idx.forEach(i=>{ if(_U.seats[i]) rg[_U.seats[i]]='R'+x.n; }));
+    [...(getActiveStudents()||[])].sort((a,b)=>getSortKey(a).localeCompare(getSortKey(b),'fr')).forEach(u=>items.push({stuId:u, eq:rg[u]||'–', isFloat:false})); }
+  const _P3=_U ? null : _pcmSalle3(cls);   // V11.6.77 — salle de techno : 7 ou 8 équipes
+  if(_P3) _P3.eqs.forEach(x=>x.places.forEach(u=>{ if(u) items.push({stuId:u, eq:x.eq, isFloat:false}); }));
+  else if(!_U){
   pushIlot('EQ4');
   pushIlot('EQ6');
   pushIlot('EQ7');
@@ -7752,6 +7800,7 @@ function _pcmRenderListeHtml(cls){
   pushIlot('EQ3');
   pushIlot('EQ2');
   pushIlot('EQ1');
+  }
   if(!items.length){
     return '<div class="pcm-empty">Aucun élève placé dans les îlots.</div>';
   }
@@ -7793,6 +7842,8 @@ function renderClassroomMobile(){
   for(const eq of _PCM_EQ_KEYS){
     for(const idx of (ILOT_MAP[eq]||[])) if(seats[idx]) nStu++;
   }
+  { const P=_pcmSalle3(cls); if(P) nStu=P.n; }   // V11.6.77
+  const _uniTel=_pcmUni(cls); if(_uniTel) nStu=_uniTel.n;
   // V020-v181.6.5 — Header en 1 seule ligne (regroupement de l'ancienne
   // r1+r2). Ordre gauche → droite : badge classe, contexte, 5 toggles
   // modes, toggle vue Îlots/Liste, compteur élèves.
@@ -7811,7 +7862,7 @@ function renderClassroomMobile(){
       + '<button class="psw-mob" id="psw-mob-taf"     onclick="toggleTafMode()"                title="Mode TAF">📌</button>'
     + '</div>'
     + '<div class="pcm-toggle-wrap">'
-      + '<div class="pcm-toggle'+(view==='ilots'?' act':'')+'" onclick="_pcmSetView(\'ilots\')">Îlots</div>'
+      + '<div class="pcm-toggle'+(view==='ilots'?' act':'')+'" onclick="_pcmSetView(\'ilots\')">'+(_uniTel ? 'Plan' : 'Îlots')+'</div>'
       + '<div class="pcm-toggle'+(view==='liste'?' act':'')+'" onclick="_pcmSetView(\'liste\')">Liste</div>'
     + '</div>'
     + '<div class="pcm-stu-count">'+nStu+'</div>'
@@ -15661,6 +15712,8 @@ function _espRendreClasse(zone, corps){
   const cE=_espCarteFiche(g, '🎯 Évaluations et compétences');
   try{
     const ev=[]; _homeIterateSeqEvals((seq, e, slotKey, c, dateStr)=>{ if(String(c).toLowerCase()===String(cls).toLowerCase()) ev.push({seq, e, slotKey, dateStr}); });
+    _homeIterateEvalsTapees((fi, slotKey, c, dateStr, seq)=>{ if(String(c).toLowerCase()===String(cls).toLowerCase()) ev.push({seq, e:{titre:fi.label}, slotKey, dateStr}); });   // V11.6.77
+    ev.sort((a,b)=>String(a.slotKey).localeCompare(String(b.slotKey)));
     const faites=ev.filter(x=>x.dateStr<=t && x.dateStr>=du), avenir=ev.filter(x=>x.dateStr>t).sort((a,b)=>a.dateStr.localeCompare(b.dateStr));
     _espLigneFiche(cE, 'Évaluations faites', String(faites.length), '', faites.slice(-3).map(x=>x.e.titre||'évaluation').join(' · '));
     _espLigneFiche(cE, 'À venir', avenir.length ? (avenir[0].e.titre||'évaluation')+' · '+_espDateCourte(avenir[0].dateStr) : 'aucune', avenir.length ? 'bleu' : '', avenir.length>1 ? '+ '+(avenir.length-1)+' autre'+(avenir.length>2?'s':'') : '');
@@ -17692,6 +17745,25 @@ function _homeIterateSeqEvals(callback){
   });
 }
 
+/** V11.6.77 — Évaluations tapées dans « Saisir mes cours » qui ne correspondent à AUCUNE évaluation de la
+ *  bibliothèque (seconde /Eval d'un cours, /Eval sans chapitre) : _homeIterateSeqEvals les saute, faute
+ *  d'entrée dans seq.evals. callback(fi, slotKey, cls, dateStr, seq|null). */
+function _homeIterateEvalsTapees(callback){
+  const M=S.edtProgMapping||{};
+  Object.keys(M).forEach(key=>{
+    const sep=key.lastIndexOf('|'); if(sep<0) return;
+    const slotKey=key.slice(0,sep), cls=key.slice(sep+1), map=M[key];
+    if(!S.cl || !S.cl[cls] || !map || !Array.isArray(map.freeItems)) return;
+    const prog=getProgression(cls.replace(/[0-9]+$/,'')) || [];
+    map.freeItems.forEach(fi=>{
+      if(!fi || fi.type!=='eval' || !String(fi.label||'').trim()) return;
+      const seq=prog.find(s=>s && s.id===fi.seqId) || null;
+      if(seq && (seq.evals||[]).some(e=>e && e.id===fi.evalId)) return;
+      callback(fi, slotKey, cls, slotKey.slice(0,10), seq);
+    });
+  });
+}
+
 function _evalTypeLabel(ev){
   if(ev.type==='diag') return 'diagnostique';
   if(ev.type==='form') return 'formative';
@@ -18933,9 +19005,10 @@ function _evjAPreparer(cours){
     if(ev){
       const ad=E.filter(e=>e.cles.indexOf('adaptee')>=0), std=Math.max(0,(c.effectif||0)-ad.length);
       const am=E.filter(e=>e.cles.indexOf('amenagee')>=0);   // V11.5.93 — sujets aménagés (mêmes contenus, présentation aménagée)
-      L.push({k:'imp|'+c.slotKey+'|'+c.cls, ic:'🖨', titre:'Imprimer', txt:cl(c)+' à '+c.debut+' : '+Math.max(0, std-am.length)+' sujet'+(Math.max(0, std-am.length)>1?'s':'')+(ad.length ? ' + '+ad.length+' adapté'+(ad.length>1?'s':'')+' ('+ad.map(e=>e.nom).join(', ')+')' : '')+(am.length ? ' + '+am.length+' aménagé'+(am.length>1?'s':'')+' ('+am.map(e=>e.nom).join(', ')+')' : '')});
+      c.evs.forEach((v,iv)=>L.push({k:'imp|'+c.slotKey+'|'+c.cls+(iv ? '|'+iv : ''), ic:'🖨', titre:'Imprimer', txt:(c.evs.length>1 ? '« '+v.titre+' », ' : '')+cl(c)+' à '+c.debut+' : '+Math.max(0, std-am.length)+' sujet'+(Math.max(0, std-am.length)>1?'s':'')+(ad.length ? ' + '+ad.length+' adapté'+(ad.length>1?'s':'')+' ('+ad.map(e=>e.nom).join(', ')+')' : '')+(am.length ? ' + '+am.length+' aménagé'+(am.length>1?'s':'')+' ('+am.map(e=>e.nom).join(', ')+')' : '')}));
       const ti=E.filter(e=>e.cles.indexOf('tiers')>=0);
-      if(ti.length){ const f=_evjFinTiers(c.debut, ev.duree); L.push({k:'tiers|'+c.slotKey+'|'+c.cls, ic:'⏱', titre:'⅓ temps', txt:cl(c)+' à '+c.debut+' : '+ti.map(e=>e.nom).join(', ')+(f ? ' : fin à '+f+' ('+ev.duree+' min → '+Math.round(ev.duree*4/3)+' min)' : ' : prévoir le temps supplémentaire')}); }
+      const dT=c.evs.every(v=>Number(v.duree)>0) ? c.evs.reduce((a,v)=>a+Number(v.duree),0) : 0;   // V11.6.77 — durée totale des évaluations du cours
+      if(ti.length){ const f=_evjFinTiers(c.debut, dT); L.push({k:'tiers|'+c.slotKey+'|'+c.cls, ic:'⏱', titre:'⅓ temps', txt:cl(c)+' à '+c.debut+' : '+ti.map(e=>e.nom).join(', ')+(f ? ' : fin à '+f+' ('+dT+' min → '+Math.round(dT*4/3)+' min)' : ' : prévoir le temps supplémentaire')}); }
       const ul=E.filter(e=>e.cles.indexOf('ULIS')>=0);
       if(ul.length) L.push({k:'ulis|'+c.slotKey+'|'+c.cls, ic:'🧑‍🏫', titre:'ULIS', txt:cl(c)+' à '+c.debut+' : '+ul.map(e=>e.nom).join(', ')+' : prévenir l’AESH ou le dispositif ULIS de l’horaire'});
     }
@@ -18947,6 +19020,7 @@ function _evjAPreparer(cours){
 function _evjCollecte(dateStr){
   const evIdx={};
   try{ _homeIterateSeqEvals((seq, ev, slotKey, cls, d)=>{ if(d!==dateStr) return; (evIdx[slotKey+'|'+cls]=evIdx[slotKey+'|'+cls]||[]).push({titre:ev.titre||ev.contenu||'(sans titre)', type:_evalTypeLabel(ev), duree:Number(ev.duree)||0, seq:seq.titre||''}); }); }catch(e){}
+  try{ _homeIterateEvalsTapees((fi, slotKey, cls, d, seq)=>{ if(d!==dateStr) return; (evIdx[slotKey+'|'+cls]=evIdx[slotKey+'|'+cls]||[]).push({titre:String(fi.label).trim(), type:'évaluation', duree:Number(fi.duree)||0, seq:(seq && seq.titre)||''}); }); }catch(e){}   // V11.6.77
   const out=[];
   _homeListActiveClasses().forEach(cls=>{
     let slots=[]; try{ slots=buildYearSlots(cls)||[]; }catch(e){ slots=[]; }
@@ -21153,10 +21227,11 @@ const _PAL_OUTILS_COURS = [
    kw:'projeter plan classe projection vidéoprojecteur écran étendu tbi places',
    precond:()=>(_palPlanOuvert()?{ok:true}:{ok:false, why:'Ouvrez d\'abord un plan de classe'}),
    run:()=>{ pdcProjeter(); }},   // V11.5.83
-  {id:'act-salle2', icon:'🏫', label:'Choisir la salle (1, 2 ou 3)',
-   sub:'Ancienne salle, salle 2 (Classique 2, îlots 7 / 8) ou salle 3 (salle tournée) ; rien n’est effacé',
-   kw:'salle nouvelle ancienne classique 2 3 ilots 7 8 huit sept disposition techno plan choisir changer',
-   run:()=>{ toggleSalle2(); }},   // V11.5.94 ; V11.6.14
+  {id:'act-salle2', icon:'🏫', label:'Passer à la salle de techno',
+   sub:'Classique 3 et 7 ou 8 îlots, à la place du plan de classe universel',
+   kw:'salle nouvelle classique 3 ilots 7 8 huit sept disposition techno technologie plan choisir changer',
+   precond:()=>((S.reglages && S.reglages.pdcUniversel) ? {ok:true} : {ok:false, why:'La salle de techno est déjà utilisée'}),
+   run:()=>{ toggleSalle2(); }},   // V11.5.94 ; V11.6.14 ; V11.6.77
   {id:'act-aide-animee', icon:'🎬', label:'Aide animée (pas à pas)',
    sub:'Ouvre la page d’animations : base, EDT, plans, séance, évaluation…',
    kw:'aide animee animation tutoriel tuto video comment faire pas a pas apprendre prise en main',
@@ -21179,20 +21254,15 @@ const _PAL_OUTILS_COURS = [
    kw:'tables table afficher masquer salle 3 dessin explication premiers cours tuiles',
    precond:()=>((typeof _s2Est==='function' && S2_GEO[layout] && S2_GEO[layout].s3 && _palPlanOuvert()) ? {ok:true} : {ok:false, why:'Ouvrez un plan de la salle 3'}),
    run:()=>{ _s3BasculerTables(); }},   // V11.6.14
-  {id:'act-salle2-reprendre', icon:'↺', label:'Reprendre le plan de l’ancienne salle',
-   sub:'Classique → Classique 2, îlots → îlots 7 / 8 (l’ancien plan reste intact)',
-   kw:'reprendre copier transferer ancien plan classique 2 ilots salle nouvelle',
-   precond:()=>((typeof _s2Est==='function' && _s2Est(layout) && _palPlanOuvert()) ? {ok:true} : {ok:false, why:'Ouvrez un plan de la nouvelle salle'}),
-   run:()=>{ _s2Reprendre(); }},   // V11.5.95
   {id:'act-cahiers-ramasser', icon:'📓', label:'Ramasser les cahiers (5 prioritaires)',
    sub:'Fiche de vérification pour les élèves en tête du suivi des cahiers',
    kw:'ramasser ramassage cahier cahiers verifier verification prioritaires representer',
    precond:()=>(_palPlanOuvert()?{ok:true}:{ok:false, why:'Ouvrez d\'abord un plan de classe'}),
    run:()=>{ _cahRamasser(curCls); }},   // V11.6.2
   {id:'act-ilots78', icon:'⇄', label:'Reprendre les 7 / 8 îlots',
-   sub:'Nouvelle salle : le plan à 7 îlots repris en 8, ou l’inverse',
+   sub:'Salle de techno : le plan à 7 îlots repris en 8, ou l’inverse',
    kw:'ilots 7 8 sept huit reprendre transferer copier plan nouvelle salle equipes',
-   precond:()=>((typeof _s2EstIlots==='function' && _s2EstIlots(layout) && _palPlanOuvert()) ? {ok:true} : {ok:false, why:'Ouvrez un plan en îlots de la nouvelle salle'}),
+   precond:()=>((typeof _s2EstIlots==='function' && _s2EstIlots(layout) && _palPlanOuvert()) ? {ok:true} : {ok:false, why:'Ouvrez un plan en îlots de la salle de techno'}),
    run:()=>{ _s2Reprendre78(); }},   // V11.6.2
   {id:'act-uni-reprendre', icon:'⇄', label:'Reprendre les places d’une autre disposition',
    sub:'Plan universel : selon la position dans la salle, pas les numéros de place',
@@ -27318,7 +27388,9 @@ function renderMenu(){
       const c=S.cl[k]; if(!c) return a;
       const sc=(c.seatsClassic||[]).filter(Boolean).length;
       const si=(c.seatsIlot||[]).filter(Boolean).length;
-      return a+Math.max(sc,si);
+      const s3=['classic3','ilots7s3','ilots8s3'].map(l=>((c.seatsS2||{})[l]||[]).filter(Boolean).length);   // V11.6.77
+      const lay=(S.reglages && S.reglages.pdcUniversel) ? Object.values(c.layouts||{}).map(l=>((l && l.students)||[]).filter(Boolean).length) : [];
+      return a+Math.max(sc,si,...s3,...lay);
     },0);
     const c=document.createElement('div');
     c.className=`m-card ${on?'on':'off'}`;
@@ -44223,7 +44295,8 @@ function renderApp(){
       && curCls && S.cl[curCls] && S.cl[curCls].layouts && S.cl[curCls].layouts[layout]);
     document.body.classList.toggle('pdc-univ-cur-is-custom', _univCur);
   }
-  if(typeof _s3TransfertAuto==='function') _s3TransfertAuto();   // V11.6.76 — salle 3 : anciens plans repris si la classe n'y a aucune place
+  if(typeof _s3TransfertAuto==='function') _s3TransfertAuto();   // V11.6.76 — salle 3 : anciens plans repris si la classe n'y a aucune place ; V11.6.77 : puis effacés
+  { const _ps=document.getElementById('pmi-salle2'); if(_ps) _ps.style.display=(S.reglages && S.reglages.pdcUniversel) ? '' : 'none'; }   // V11.6.77 — une seule salle : rien à choisir hors plan universel
   // En mode groupe : purger les seats des non-membres
   if(curGroupeId&&S.groupes&&S.groupes[curGroupeId]){
     const grp=S.groupes[curGroupeId];
@@ -44310,7 +44383,6 @@ function renderApp(){
       _bl.onclick=toggleLayout;
     }
     document.getElementById('btn-lay').textContent=(typeof _s2BoutonLay==='function') ? _s2BoutonLay() : (layout==='classic'?'⬡ Îlots':'⊞ Classique');
-    { const _ps=document.getElementById('pmi-salle2-lb'); if(_ps) _ps.textContent='Salle '+_s2Salle(); }   // V11.6.14 — ouvre le choix des salles
   }
   const bv=document.getElementById('btn-vue');
   bv.textContent=flipped?'↺ Vue prof':'↻ Vue élève'; bv.classList.toggle('act',flipped);
@@ -44540,7 +44612,9 @@ function getPlacementContextInfo(){
     groupeId:isGroup?curGroupeId:null,
     groupeLabel:isGroup?(S.groupes[curGroupeId].label||curGroupeId):null,
     seatsClassic:[...(base.seatsClassic||Array(N_SEATS).fill(null))],
-    seatsIlot:[...(base.seatsIlot||Array(N_SEATS).fill(null))]
+    seatsIlot:[...(base.seatsIlot||Array(N_SEATS).fill(null))],
+    ...(typeof _s3PourExport==='function' ? _s3PourExport(base) : {}),   // V11.6.77
+    ...(typeof _uniPourExport==='function' ? _uniPourExport(base, S.cl[curCls]) : {})
   };
 }
 function buildPlanContextExport(ctx){
@@ -44554,7 +44628,9 @@ function buildPlanContextExport(ctx){
     groupeId:ctx.groupeId||null,
     groupeLabel:ctx.groupeLabel||null,
     seatsClassic:[...ctx.seatsClassic],
-    seatsIlot:[...ctx.seatsIlot]
+    seatsIlot:[...ctx.seatsIlot],
+    ...(ctx.seatsS2 ? {nbIlots:ctx.nbIlots, seatsS2:ctx.seatsS2} : {}),
+    ...(ctx.layouts ? {layoutActif:ctx.layoutActif, layouts:ctx.layouts} : {})
   };
 }
 function buildClassPlansExport(clsCode){
@@ -44568,7 +44644,9 @@ function buildClassPlansExport(clsCode){
         label:grp.label||gid,
         parentCls:clsCode,
         seatsClassic:[...grp.seatsClassic],
-        seatsIlot:[...grp.seatsIlot]
+        seatsIlot:[...grp.seatsIlot],
+        ...(typeof _s3PourExport==='function' ? _s3PourExport(grp) : {}),
+        ...(typeof _uniPourExport==='function' ? _uniPourExport(grp, cls) : {})
       };
     }
   });
@@ -44580,7 +44658,9 @@ function buildClassPlansExport(clsCode){
     cls:clsCode,
     classe:{
       seatsClassic:[...(cls.seatsClassic||Array(N_SEATS).fill(null))],
-      seatsIlot:[...(cls.seatsIlot||Array(N_SEATS).fill(null))]
+      seatsIlot:[...(cls.seatsIlot||Array(N_SEATS).fill(null))],
+      ...(typeof _s3PourExport==='function' ? _s3PourExport(cls) : {}),
+      ...(typeof _uniPourExport==='function' ? _uniPourExport(cls, cls) : {})
     },
     groupes
   };
@@ -44616,6 +44696,8 @@ function buildPlanTxtFromContext(ctx){
   lines.push('Classe : '+String(ctx.cls||'—').toUpperCase());
   lines.push('Contexte : '+(ctx.isGroup?('Groupe — '+(ctx.groupeLabel||ctx.groupeId||'—')):'Classe entière'));
   lines.push('');
+  if(ctx.seatsS2){ lines.push(_s3PlanTxt(ctx, v=>'['+v+']')); return lines.join('\n'); }   // V11.6.77
+  if(ctx.layouts){ lines.push(_uniPlanTxt(ctx, v=>'['+v+']')); return lines.join('\n'); }
   lines.push('[Vue classique]');
   lines.push(formatPlanTxtGrid(ctx.seatsClassic));
   lines.push('');
@@ -44629,13 +44711,19 @@ function buildPlanTxtFromClassExport(data){
   lines.push('Date : '+new Date().toLocaleString('fr-FR'));
   lines.push('Classe : '+String(data.cls||'—').toUpperCase());
   lines.push('');
+  if(data.classe&&data.classe.seatsS2) lines.push(_s3PlanTxt(data.classe, v=>'[Classe entière — '+v+']'));   // V11.6.77
+  else if(data.classe&&data.classe.layouts) lines.push(_uniPlanTxt(data.classe, v=>'[Classe entière — '+v+']'));
+  else {
   lines.push('[Classe entière — vue classique]');
   lines.push(formatPlanTxtGrid(data.classe&&data.classe.seatsClassic));
   lines.push('');
   lines.push('[Classe entière — vue îlots]');
   lines.push(formatPlanTxtGrid(data.classe&&data.classe.seatsIlot));
+  }
   Object.entries(data.groupes||{}).forEach(([gid,grp])=>{
     lines.push('');
+    if(grp.seatsS2){ lines.push(_s3PlanTxt(grp, v=>'['+(grp.label||gid)+' — '+v+']')); return; }
+    if(grp.layouts){ lines.push(_uniPlanTxt(grp, v=>'['+(grp.label||gid)+' — '+v+']')); return; }
     lines.push('['+(grp.label||gid)+' — vue classique]');
     lines.push(formatPlanTxtGrid(grp.seatsClassic));
     lines.push('');
@@ -45640,7 +45728,7 @@ function exportPlanDeClasse(){
     {
       id:'ctx-json',
       title:'Plan de classe/groupe actuel — JSON',
-      sub:'Classe entière ou groupe actif, avec classique + îlots. Réimportable.',
+      sub:'Classe entière ou groupe actif, avec toutes ses dispositions. Réimportable.',
       run:(dest)=>{
         const data=buildPlanContextExport(getPlacementContextInfo());
         return downloadTextFile(
@@ -45665,7 +45753,7 @@ function exportPlanDeClasse(){
     {
       id:'cls-json',
       title:'Classe courante complète — JSON',
-      sub:'Classe entière + tous ses groupes éventuels, avec classique + îlots.',
+      sub:'Classe entière + tous ses groupes éventuels, avec toutes leurs dispositions.',
       run:(dest)=>{
         const data=buildClassPlansExport(curCls);
         return downloadTextFile(
@@ -45804,21 +45892,25 @@ function applyPlanContextImport(d){
     grp.parentCls=d.cls;
     grp.seatsClassic=[...seatsClassic];
     grp.seatsIlot=[...seatsIlot];
-    return {type:'groupe', cls:d.cls, groupeId:d.groupeId, groupeLabel:grp.label, placed:seatsClassic.filter(Boolean).length};
+    if(typeof _planApresImport==='function') _planApresImport(S.cl[d.cls], grp, d);   // V11.6.77
+    return {type:'groupe', cls:d.cls, groupeId:d.groupeId, groupeLabel:grp.label, placed:_planNb(d)};
   }
   const cls=S.cl[d.cls];
   cls.seatsClassic=[...seatsClassic];
   cls.seatsIlot=[...seatsIlot];
-  return {type:'classe', cls:d.cls, placed:seatsClassic.filter(Boolean).length};
+  if(typeof _planApresImport==='function') _planApresImport(cls, cls, d);   // V11.6.77
+  return {type:'classe', cls:d.cls, placed:_planNb(d)};
 }
 function getClassImportDispositionItems(d){
   const items=[];
-  if(d&&d.classe){
+  if(d&&d.classe&&_uniSeul(d.classe)) items.push({key:'classe.layouts', type:'classe', view:'layouts', label:'Classe entière — layouts personnalisés ('+Object.keys(d.classe.layouts).length+')'});
+  else if(d&&d.classe){
     items.push({key:'classe.classic', type:'classe', view:'classic', label:'Classe entière — vue classique'});
     items.push({key:'classe.ilot', type:'classe', view:'ilot', label:'Classe entière — vue îlots'});
   }
   Object.entries((d&&d.groupes)||{}).forEach(([gid,grpData])=>{
     const label=(grpData&&grpData.label)||gid;
+    if(_uniSeul(grpData)){ items.push({key:`groupe:${gid}:layouts`, type:'groupe', gid, view:'layouts', label:`${label} — layouts personnalisés`}); return; }
     items.push({key:`groupe:${gid}:classic`, type:'groupe', gid, view:'classic', label:`${label} — vue classique`});
     items.push({key:`groupe:${gid}:ilot`, type:'groupe', gid, view:'ilot', label:`${label} — vue îlots`});
   });
@@ -45831,23 +45923,27 @@ function applyClassPlansImport(d, selectedKeys){
   const shouldImport=(key)=>!selected||selected.has(key);
   const cls=S.cl[d.cls];
   let importedCount=0;
-  if(shouldImport('classe.classic')){ cls.seatsClassic=[...normalizeSeatsArray(d.classe.seatsClassic)]; importedCount++; }
-  if(shouldImport('classe.ilot')){ cls.seatsIlot=[...normalizeSeatsArray(d.classe.seatsIlot||d.classe.seatsClassic)]; importedCount++; }
+  if(shouldImport('classe.classic') && !_uniSeul(d.classe)){ cls.seatsClassic=[...normalizeSeatsArray(d.classe.seatsClassic)]; importedCount++; }
+  if(shouldImport('classe.ilot') && !_uniSeul(d.classe)){ cls.seatsIlot=[...normalizeSeatsArray(d.classe.seatsIlot||d.classe.seatsClassic)]; importedCount++; }
+  if(shouldImport('classe.layouts') && _uniSeul(d.classe)) importedCount+=Object.keys(d.classe.layouts).length;
+  if(importedCount && typeof _planApresImport==='function') _planApresImport(cls, cls, d.classe, {c:shouldImport('classe.classic'), i:shouldImport('classe.ilot')});   // V11.6.77
   let groupCount=0;
   Object.entries(d.groupes||{}).forEach(([gid,grpData])=>{
     const importClassic=shouldImport(`groupe:${gid}:classic`);
     const importIlot=shouldImport(`groupe:${gid}:ilot`);
-    if(!importClassic&&!importIlot) return;
+    const uni=_uniSeul(grpData); if(uni ? !shouldImport(`groupe:${gid}:layouts`) : (!importClassic&&!importIlot)) return;
     if(!S.groupes) S.groupes={};
     if(!S.groupes[gid]) S.groupes[gid]={label:(grpData&&grpData.label)||gid,parentCls:d.cls,students:[...((S.cl[d.cls]||{}).students||[])]};
     const grp=ensureGroupeSeats(S.groupes[gid]);
     grp.label=(grpData&&grpData.label)||grp.label||gid;
     grp.parentCls=d.cls;
-    if(importClassic){ grp.seatsClassic=[...normalizeSeatsArray(grpData.seatsClassic)]; importedCount++; }
-    if(importIlot){ grp.seatsIlot=[...normalizeSeatsArray(grpData.seatsIlot||grpData.seatsClassic)]; importedCount++; }
+    if(uni) importedCount+=Object.keys(grpData.layouts).length;
+    if(importClassic && !uni){ grp.seatsClassic=[...normalizeSeatsArray(grpData.seatsClassic)]; importedCount++; }
+    if(importIlot && !uni){ grp.seatsIlot=[...normalizeSeatsArray(grpData.seatsIlot||grpData.seatsClassic)]; importedCount++; }
+    if(typeof _planApresImport==='function') _planApresImport(cls, grp, grpData, {c:importClassic, i:importIlot});   // V11.6.77
     groupCount++;
   });
-  return {cls:d.cls, groupCount, placed:(cls.seatsClassic||[]).filter(Boolean).length, importedCount};
+  return {cls:d.cls, groupCount, placed:_planNb(d.classe), importedCount};
 }
 function renderClassImportSelector(host, d, defaultCls){
   if(!host) return ()=>null;
@@ -45902,7 +45998,7 @@ function renderClassImportSelector(host, d, defaultCls){
 function summarizePlanImport(d){
   if(d._import_type==='plan_de_classe_context'){
     const target=d.scope==='groupe' ? `groupe ${d.groupeLabel||d.groupeId||'—'}` : 'classe entière';
-    return `<b>${String(d.cls||'').toUpperCase()}</b> · ${target}<br>${(d.seatsClassic||[]).filter(Boolean).length} siège(s) remplis en classique`;
+    return `<b>${String(d.cls||'').toUpperCase()}</b> · ${target}<br>${_planNb(d)} élève(s) placé(s)`;
   }
   if(d._import_type==='plan_de_classe_classe_v2') return `<b>${String(d.cls||'').toUpperCase()}</b><br>Classe entière + ${Object.keys(d.groupes||{}).length} groupe(s)`;
   if(d._import_type==='plan_de_classe_multi_v2') return `<b>${Object.keys(d.classes||{}).length} classe(s)</b> dans l'export multi-contextes`;
@@ -46084,6 +46180,7 @@ function importPlanDeClasse(){
         if(!S.cl[c]) return;
         S.cl[c].seatsClassic=[...data.seatsClassic];
         S.cl[c].seatsIlot=[...(data.seatsIlot||data.seatsClassic)];
+        if(typeof _planApresImport==='function') _planApresImport(S.cl[c], S.cl[c], data);   // V11.6.77
         placed+=(data.seatsClassic||[]).filter(Boolean).length;
         count++;
       });
@@ -46122,7 +46219,7 @@ Les placements classe entière et groupes ont été mis à jour indépendamment.
       setTimeout(()=>{
         const lbl=res.type==='groupe' ? `${res.cls.toUpperCase()} · ${res.groupeLabel||res.groupeId}` : `${res.cls.toUpperCase()} · classe entière`;
         showModal('✅ Import de contexte réussi',`${lbl}
-${res.placed} élève(s) placé(s) en vue classique.`,null);
+${res.placed} élève(s) placé(s).`,null);
         document.getElementById('mok').style.display='none';
       },50);
     } else if(parsed._import_type==='plan_de_classe_classe_v2') {
@@ -46138,7 +46235,8 @@ Les vues non cochées ont été conservées.`,null);
       if(curGroupeId&&S.groupes&&S.groupes[curGroupeId]&&S.groupes[curGroupeId].parentCls===curCls){
         const grp=S.groupes[curGroupeId];
         grp.seatsClassic=[...parsed.seatsClassic]; grp.seatsIlot=[...(parsed.seatsIlot||parsed.seatsClassic)];
-      } else { cls.seatsClassic=[...parsed.seatsClassic]; cls.seatsIlot=[...(parsed.seatsIlot||parsed.seatsClassic)]; }
+        if(typeof _planApresImport==='function') _planApresImport(cls, grp, parsed);   // V11.6.77
+      } else { cls.seatsClassic=[...parsed.seatsClassic]; cls.seatsIlot=[...(parsed.seatsIlot||parsed.seatsClassic)]; if(typeof _planApresImport==='function') _planApresImport(cls, cls, parsed); }
       saveS(); closeModal(); renderApp();
       setTimeout(()=>{
         const n=(parsed.seatsClassic||[]).filter(Boolean).length;
@@ -49670,9 +49768,9 @@ function renderStList(){
     // conservé par la CSS). Seul « déjà placé » doit rendre la ligne non déplaçable.
     d.draggable=!seatedAny; d.dataset.student=id;
     const label=getSidebarLabel(id);
-    const eqLabel=seatedAny?getStudentEQFromIdx(si,rawCls.floatTarget):'—';
+    const eqLabel=seatedAny?((typeof _placeRepere==='function' && _placeRepere(si)) || getStudentEQFromIdx(si,rawCls.floatTarget)):'—';
     const eqKey=eqLabel.replace('*','');
-    const eqColor=IC[eqKey]||null;
+    const eqColor=IC[eqKey]||(eqKey==='EQ8' && typeof S2_IC8!=='undefined' ? S2_IC8 : null);
     const eqStyle=eqColor?`style="background:${eqColor.bg};border-color:${eqColor.bd};color:${eqColor.tx}"`:'';
     const shownKeys=keys.includes('absent')?['absent']:keys;
     const tagsHtml=shownKeys.map(k=>{
@@ -50476,13 +50574,15 @@ const D_ORDER=['EQ3','EQ2','EQ1'];
 /* ── V11.5.94 — NOUVELLE SALLE (Classique 2, îlots 7 / 8) ─────────────────── */
 function _s2Est(l){ return S2_LAYS.indexOf(l)>=0; }
 function _s2EstIlots(l){ return l==='ilots7' || l==='ilots8' || l==='ilots7s3' || l==='ilots8s3'; }
-function _s2Actif(){ return !!(typeof S!=='undefined' && S && S.reglages && (S.reglages.salle2 || S.reglages.salle3)); }
-/** V11.6.14 — salle active : 1 (ancienne, plans historiques), 2 (Classique 2, îlots 7 / 8) ou 3 (salle tournée). */
-function _s2Salle(){ const r=(typeof S!=='undefined' && S && S.reglages) || {}; return r.salle3 ? 3 : r.salle2 ? 2 : 1; }
+/** V11.6.77 — une seule salle de techno (la salle 3), dès que le plan universel est désactivé. Avec le plan universel, seuls ceux
+ *  qui avaient choisi une salle la gardent (groupes inter-classes) ; les autres gardent Rangées / Îlots. */
+function _s2Actif(){ const r=(typeof S!=='undefined' && S && S.reglages) || {}; return !r.pdcUniversel || !!(r.salle2 || r.salle3); }
+/** Salle active : 3 (salle de techno) ou 1 (Rangées / Îlots du plan universel). V11.6.77 : les salles 1 et 2 de techno n'existent plus. */
+function _s2Salle(){ return _s2Actif() ? 3 : 1; }
 /** V11.6.14 — salle 3 : tables dessinées (explication des premiers cours) ; par défaut oui. */
 function _s3Tables(){ const r=(typeof S!=='undefined' && S && S.reglages) || {}; return r.salle3Tables!==false; }
 function _s2NbIlots(h){ return (h && h.nbIlots===8) ? 8 : 7; }
-function _s2IlotsDe(h){ const s3=!!(typeof S!=='undefined' && S && S.reglages && S.reglages.salle3); return _s2NbIlots(h)===8 ? (s3 ? 'ilots8s3' : 'ilots8') : (s3 ? 'ilots7s3' : 'ilots7'); }
+function _s2IlotsDe(h){ return _s2NbIlots(h)===8 ? 'ilots8s3' : 'ilots7s3'; }
 /** Places d'une géométrie de la nouvelle salle (créées / complétées à la volée). */
 function _s2Seats(h, l){
   const n=S2_N[l]||N_SEATS;
@@ -50567,16 +50667,6 @@ function _s2Transfert(src, l){
   const pris=new Set(), faits=new Set();
   cand.forEach(([,,i,j])=>{ if(faits.has(i) || pris.has(j)) return; out[j]=src[i]; faits.add(i); pris.add(j); });
   return out;
-}
-function _s2Reprendre(){
-  if(typeof _pdcPeutPlacer==='function' && !_pdcPeutPlacer(()=>_s2Reprendre())) return;   // V11.5.98 — rejouée
-  if(!_s2Est(layout)) return;
-  const l=layout, src=_seatsForLayoutId(_s2EstIlots(l) ? 'ilots' : 'classic');
-  if(!src.some(Boolean)){ try{ showDropToast('ℹ️ Le plan '+(_s2EstIlots(l) ? 'îlots' : 'classique')+' de l’ancienne salle est vide'); }catch(e){} return; }
-  const go=()=>{ getCls().seats=_s2Transfert(src, l); saveS(); renderApp();
-    try{ showDropToast('↺ Plan '+(_s2EstIlots(l) ? 'îlots' : 'classique')+' de l’ancienne salle repris en '+_s2Libelle(l)); }catch(e){} };
-  if((getCls().seats||[]).some(Boolean)) showModal('Reprendre l’ancienne salle ?', 'Les places actuelles de la vue '+_s2Libelle(l)+' seront remplacées par celles du plan '+(_s2EstIlots(l) ? 'îlots' : 'classique')+' de l’ancienne salle (qui reste intact).', go);
-  else go();
 }
 /* ═══ V11.5.98 — Plan d'évaluation de la nouvelle salle : EBEP regroupés (demande du 22/11, GO du 23/11) ═══
    À la création du plan d'évaluation en Classique 2 : les élèves « évaluation adaptée » ensemble, les
@@ -50682,7 +50772,7 @@ function _s3RepriseIlots(src, from, to){
 }
 /** Une classe (ou un groupe) sans aucune place en salle 3 reçoit ses anciens plans, salle 2 d'abord, sinon salle 1 ; s'il
     n'existe qu'une vue, l'autre en est déduite. Une seule fois (h.s3Repris) : vider ensuite un plan ne le remplit pas.
-    Les anciens plans restent intacts. → true si un plan a été repris. */
+    → true si un plan a été repris. */
 function _s3TransfererUn(h){
   if(!h || h.s3Repris) return false;
   const S2=(h.seatsS2 && typeof h.seatsS2==='object') ? h.seatsS2 : {}, plein=(a)=>Array.isArray(a) && a.some(Boolean);
@@ -50704,10 +50794,60 @@ function _s3TransfererTout(){
   Object.keys(S.groupes||{}).forEach(k=>{ const g=S.groupes[k]; if(_s3TransfererUn(g)) faits.push((g.parentCls ? String(g.parentCls).toUpperCase()+' ' : '')+(g.label||'groupe')); });
   return faits;
 }
+/** V11.6.77 — Effacement des anciens plans de techno (salles 1 et 2), décidé par Nj le 28/12. Une seule fois par base
+    (S.reglages.s3Efface), après la reprise. Plan universel actif à ce moment-là : rien n'est effacé, ni alors ni plus tard,
+    car ses vues Rangées / Îlots utilisent les mêmes champs. → nombre de classes et groupes vidés. */
+function _s3Effacer(){
+  const r=S.reglages || (S.reglages={}); if(r.s3Efface) return 0;
+  if(r.pdcUniversel){ r.s3Efface='universel'; return 0; }
+  let n=0; const plein=(a)=>Array.isArray(a) && a.some(Boolean);
+  Object.values(S.cl||{}).concat(Object.values(S.groupes||{})).forEach(h=>{ if(!h) return;
+    const s=(h.seatsS2 && typeof h.seatsS2==='object') ? h.seatsS2 : {};
+    if([h.seatsClassic, h.seatsIlot, s.classic2, s.ilots7, s.ilots8].some(plein)) n++;
+    h.seatsClassic=Array(N_SEATS).fill(null); h.seatsIlot=Array(N_SEATS).fill(null); delete s.classic2; delete s.ilots7; delete s.ilots8; });
+  r.s3Efface='fait'; return n;
+}
 function _s3TransfertAuto(){
-  let F=[]; try{ F=_s3TransfererTout(); }catch(e){ console.warn('[salle 3, reprise]', e); return; }
-  if(!F.length) return;
-  saveS(); try{ showDropToast('🏫 Anciens plans repris dans la salle 3 : '+(F.length>6 ? F.slice(0,6).join(', ')+' et '+(F.length-6)+' autres' : F.join(', '))); }catch(e){}
+  let F=[], n=0; const avant=(S.reglages||{}).s3Efface;
+  try{ F=_s3TransfererTout(); n=_s3Effacer(); }catch(e){ console.warn('[salle 3, reprise]', e); return; }   // une reprise en échec n'efface rien
+  if(!F.length && avant===(S.reglages||{}).s3Efface) return;
+  saveS(); if(F.length) try{ showDropToast('🏫 Anciens plans repris dans la salle de techno : '+(F.length>6 ? F.slice(0,6).join(', ')+' et '+(F.length-6)+' autres' : F.join(', '))); }catch(e){}
+}
+/** V11.6.77 — Plans de la salle de techno joints aux exports. Plan universel : rien de plus. */
+function _s3PourExport(h){
+  if(_s2Salle()!==3 || S.reglages.pdcUniversel) return {};
+  const o={}, s=(h && h.seatsS2) || {}; ['classic3','ilots7s3','ilots8s3'].forEach(l=>{ if(Array.isArray(s[l])) o[l]=s[l].slice(); });
+  return {nbIlots:_s2NbIlots(h), seatsS2:o};
+}
+/** Import d'un plan en salle de techno : les plans de la salle 3 du fichier, sinon les anciens plans convertis. vues = {c, i}. */
+function _s3PourImport(h, d, vues){
+  if(!h || !d || _s2Salle()!==3) return;
+  const s=(d.seatsS2 && typeof d.seatsS2==='object') ? d.seatsS2 : null, v=vues || {c:true, i:true};
+  const net=(a, l)=>(Array.isArray(a) && a.length===S2_N[l]) ? a.map(u=>u||null) : null;
+  if(s){
+    if(v.c){ const a=net(s.classic3,'classic3'); if(a) _s2Ecrire(h, 'classic3', a); }
+    if(v.i){ ['ilots7s3','ilots8s3'].forEach(l=>{ const a=net(s[l], l); if(a) _s2Ecrire(h, l, a); }); if(d.nbIlots===7 || d.nbIlots===8) h.nbIlots=d.nbIlots; }
+  } else if(_uniSeul(d)){   // fichier du plan universel
+    const id=_uniLidDe(d), to=_s2IlotsDe(h); if(!id) return;
+    const cl=_uniTransfert(d.layouts[id].students, _uniPositions({layouts:d.layouts}, id), _uniPositions(null, 'classic3')).out;
+    _s2Ecrire(h, 'classic3', cl); _s2Ecrire(h, to, _s2Synchro(cl, 'classic3', to));
+  } else {
+    const to=_s2IlotsDe(h);
+    if(v.c) _s2Ecrire(h, 'classic3', _s3RepriseClassique(d.seatsClassic||[], 'classic'));
+    if(v.i) _s2Ecrire(h, to, _s3RepriseIlots(d.seatsIlot||d.seatsClassic||[], 'ilots', to));
+  }
+  h.seatsClassic=Array(N_SEATS).fill(null); h.seatsIlot=Array(N_SEATS).fill(null); h.s3Repris=1;
+}
+/** Nombre d'élèves placés en classique dans un plan exporté. Pure. */
+function _planNb(d){ d=d||{}; const id=_uniSeul(d) ? _uniLidDe(d) : null, a=id ? d.layouts[id].students : (d.seatsS2 && d.seatsS2.classic3) || d.seatsClassic || []; return a.filter(Boolean).length; }
+/** Version TXT des plans de la salle de techno, table par table, équipe par équipe. */
+function _s3PlanTxt(d, titre){
+  const nom=(i, a)=>a[i] ? getSeatLabel(a[i]) : '', out=[], s=d.seatsS2||{}, il=(d.nbIlots===8) ? 'ilots8s3' : 'ilots7s3', L=(t, I, a)=>{ const n=I.map(i=>nom(i, a)).filter(Boolean); out.push(t+' : '+(n.length ? n.join(', ') : '·')); };
+  const cl=s.classic3||[], a=s[il]||[], G=S2_GEO[il], C=S2_GEO.classic3;
+  out.push(titre('Classique 3')); C.tables.filter(t=>t.eq).forEach(t=>L('Table '+t.eq, t.idx, cl)); L('Tables solo (du fond vers le tableau)', C.centre, cl);
+  out.push('', titre(_s2NbIlots(d)+' îlots')); G.ilots.forEach(x=>L(x.eq, x.idx.concat([G.volantes[G.volEq.indexOf(x.eq)]]), a));
+  if(G.centre.some(i=>a[i])) L('Allée', G.centre, a);
+  return out.join('\n');
 }
 /** Fenêtre « Rotation des équipes » de la salle 3 (createElement). */
 function _s3OuvrirRotation(){
@@ -51212,7 +51352,7 @@ function renderSalle2(area){
   const P=_s2Placement(lay, Hs, {nb:_s2NbIlots(cls), nSt:(cls.students||[]).length, seats, tables:s3 && _s3Tables(), largeur:s3 ? (area.clientWidth||0) : 0});
   const coin=document.createElement('div'); coin.className='s2-coin'; coin.style.cssText='position:relative;height:0;width:100%;z-index:30';   // V11.6.24
   const ouvrir=document.createElement('button'); ouvrir.type='button'; ouvrir.id='s2-menu'; ouvrir.textContent='⚙';
-  ouvrir.title='Réglages de la salle : îlots, reprise de l’ancienne salle, tables'; ouvrir.setAttribute('aria-label', ouvrir.title); ouvrir.setAttribute('aria-expanded', String(_s2MenuOuvert));
+  ouvrir.title='Réglages de la salle : îlots, tables'; ouvrir.setAttribute('aria-label', ouvrir.title); ouvrir.setAttribute('aria-expanded', String(_s2MenuOuvert));
   ouvrir.style.cssText='position:absolute;left:-18px;top:-24px;width:24px;height:24px;padding:0;border-radius:50%;border:1.5px solid var(--brd2);background:var(--sur);color:var(--tx2);font-size:13px;line-height:1;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12)';
   coin.appendChild(ouvrir);
   const bar=document.createElement('div'); bar.className='s2-nb-ilots';
@@ -51229,11 +51369,6 @@ function renderSalle2(area){
       b.textContent='⇄ Reprendre les '+autre+' îlots'; b.title='Copie ici le plan à '+autre+' îlots (chaque équipe garde son îlot ; le plan à '+autre+' îlots reste intact)';
       b.onclick=()=>_s2Reprendre78(); bar.appendChild(b); }
   }
-  { const rb=document.createElement('button'); rb.type='button'; rb.id='s2-reprendre';   // V11.5.95
-    rb.style.cssText='margin-left:'+(_s2EstIlots(lay) ? '12px' : '0')+';padding:3px 10px;border-radius:6px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid var(--brd2);background:var(--sur);color:var(--tx)';
-    rb.textContent='↺ Reprendre le plan '+(_s2EstIlots(lay) ? 'îlots' : 'classique')+' de l’ancienne salle';
-    rb.title='Copie les places de l’ancienne salle dans cette vue (l’ancien plan reste intact)';
-    rb.onclick=()=>_s2Reprendre(); bar.appendChild(rb); }
   if(s3){ const tb=document.createElement('button'); tb.type='button'; tb.id='s3-tables';   // V11.6.14 — tables dessinées (premiers cours)
     const on=_s3Tables(); tb.style.cssText='margin-left:12px;padding:3px 10px;border-radius:6px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid #92400E;'+(on ? 'background:#92400E;color:#fff' : 'background:var(--sur);color:#92400E');
     tb.textContent=on ? '🪑 Tables affichées' : '🪑 Afficher les tables'; tb.title='Dessine les tables de la salle (pour l’expliquer aux élèves les premiers cours). Les places ne changent pas.';
@@ -51302,40 +51437,22 @@ function _s2ChoisirNbIlots(n){
   if(_s2EstIlots(layout)) layout=_s2IlotsDe(c);
   saveS(); renderApp();
 }
-/** Active / désactive la nouvelle salle (les plans historiques restent intacts). */
+/** Passe à la salle de techno (désactive le plan universel ; les dispositions personnelles restent en mémoire). V11.6.77 : plus de choix entre trois salles. */
 function toggleSalle2(n){
-  if(n==null){ _salleChoix(); return; }   // V11.6.14 — trois salles : on choisit
+  if(n!==3){ _salleChoix(); return; }
   if(!S.reglages) S.reglages={};
-  n=(n===2 || n===3) ? n : 1;
-  S.reglages.salle2=(n===2); S.reglages.salle3=(n===3);
-  /* V11.6.20 — les salles de techno vivent dans les plans Classique / Îlots : avec le plan universel
-     (dispositions personnelles, activé par défaut), le choix de la salle restait sans effet visible.
-     Le plan universel est donc désactivé (confirmé dans _salleChoix) ; les dispositions perso restent en mémoire. */
-  if(n>1 && S.reglages.pdcUniversel){ S.reglages.pdcUniversel=false; if(!_s2Est(layout) && layout!=='classic' && layout!=='ilots') layout='classic'; }
-  layout=_s2Normaliser(layout, n>1, _s2NbIlots(getCls()), n);
+  S.reglages.salle2=false; S.reglages.salle3=true;
+  if(S.reglages.pdcUniversel){ S.reglages.pdcUniversel=false; if(!_s2Est(layout) && layout!=='classic' && layout!=='ilots') layout='classic'; }
+  layout=_s2Normaliser(layout, true, _s2NbIlots(getCls()), 3);
   saveS(); renderApp();
-  try{ showDropToast(n===3 ? '🏫 Salle 3 : Classique 3 et îlots 7 / 8' : n===2 ? '🏫 Salle 2 : Classique 2 et îlots 7 / 8' : '🏫 Salle 1 (ancienne salle) : plans historiques'); }catch(e){}
+  try{ showDropToast('🏫 Salle de techno : Classique 3 et îlots 7 / 8'); }catch(e){}
 }
-/** V11.6.14 — Choix de la salle (createElement). Chaque salle garde ses propres plans. */
+/** Confirmation avant de quitter le plan universel (V11.6.20). */
 function _salleChoix(){
-  const cur=_s2Salle();
-  document.getElementById('mt').textContent='Salle de techno';
-  document.getElementById('mb').textContent='Chaque salle a ses propres plans ; rien n’est effacé quand vous changez de salle.';
-  document.getElementById('mok').style.display='none';
-  const extra=document.getElementById('modal-extra'); extra.textContent='';
-  [[1,'Salle 1 — ancienne salle','Plans historiques : classique 6 × 5 et 7 îlots'],[2,'Salle 2','Classique 2 (tables de 2) et îlots 7 / 8'],[3,'Salle 3','Salle tournée : Classique 3 (31 places) et îlots 7 / 8 de 4 places + 1 volante']].forEach(([n,t,st])=>{
-    const b=document.createElement('button'); b.type='button'; b.id='salle-choix-'+n;
-    b.style.cssText='width:100%;margin-top:8px;padding:8px 12px;border-radius:var(--r2);border:1.5px solid '+(n===cur ? '#1D4ED8' : 'var(--brd)')+';background:'+(n===cur ? '#EFF6FF' : 'var(--sur)')+';cursor:pointer;text-align:left;font-family:inherit';
-    const t1=document.createElement('div'); t1.style.cssText='font-size:13px;font-weight:700;color:var(--tx)'; t1.textContent=t+(n===cur ? ' ✓' : ''); b.appendChild(t1);
-    const t2=document.createElement('div'); t2.style.cssText='font-size:11px;color:var(--tx2);margin-top:2px'; t2.textContent=st; b.appendChild(t2);
-    b.onclick=()=>{ closeModal();
-      if(n>1 && S.reglages && S.reglages.pdcUniversel){   // V11.6.20
-        setTimeout(()=>{ showModal('Salle '+n+' et plan universel', 'Les plans de la salle de techno (Classique / Îlots) ne s’utilisent pas avec le <b>plan de classe universel</b>, activé sur cet appareil. '
-          +'Il sera <b>désactivé</b> (Paramètres › Plans &amp; Contraintes › Plans de classe) ; vos dispositions personnelles restent en mémoire et reviennent si vous le réactivez.', ()=>toggleSalle2(n));
-          const mok=document.getElementById('mok'); if(mok) mok.textContent='Passer en salle '+n; }, 0);
-        return; }
-      toggleSalle2(n); }; extra.appendChild(b); });
-  document.getElementById('mbg').classList.add('open');
+  if(!(S.reglages && S.reglages.pdcUniversel)){ try{ showDropToast('🏫 La salle de techno est déjà utilisée'); }catch(e){} return; }
+  showModal('Salle de techno et plan universel', 'Les plans de la salle de techno (Classique 3 et îlots) ne s’utilisent pas avec le <b>plan de classe universel</b>, activé sur cet appareil. '
+    +'Il sera <b>désactivé</b> (Paramètres › Plans &amp; Contraintes › Plans de classe) ; vos dispositions personnelles restent en mémoire et reviennent si vous le réactivez.', ()=>toggleSalle2(3));
+  const mok=document.getElementById('mok'); if(mok) mok.textContent='Passer à la salle de techno';
 }
 function _s3BasculerTables(){
   if(!S.reglages) S.reglages={};
@@ -52201,6 +52318,7 @@ function _pcShowPlanningTabEntryNotice(){
 }
 
 function openRotatePlacesModal(){
+  if(typeof _uniLd==='function' && _uniLd()){ showDropToast('ℹ️ La rotation des équipes n’existe que dans la salle de techno'); return; }   // V11.6.77
   if(layout==='classic3' || layout==='ilots7s3' || layout==='ilots8s3'){ _s3OuvrirRotation(); return; }   // V11.6.76
   if(typeof _s2Est==='function' && _s2Est(layout)){ _s2PasEncore('La rotation des équipes'); return; }   // V11.5.94
   const cls=getCls();
@@ -52244,8 +52362,8 @@ function openRotatePlacesModal(){
 
 function clearSeats(){
   if(typeof _pdcPeutPlacer==='function' && !_pdcPeutPlacer(()=>clearSeats())) return;   // V11.5.86 — verrou ; V11.5.98 — rejouée
-  const which=(typeof _s2Est==='function' && _s2Est(layout)) ? _s2Libelle(layout) : layout==='classic'?'classique':'îlots';
-  showModal('Vider les places ?',`Tous les placements de la vue ${which} pour ${curCls} seront effacés.`,()=>{
+  const which=(typeof _s2Est==='function' && _s2Est(layout)) ? _s2Libelle(layout) : layout==='classic'?'classique':'îlots', perso=(typeof _uniLd==='function' && _uniLd()) ? ((S.cl[curCls]||{}).layoutLabels||{})[layout]||_uniLd().label||layout : '';
+  showModal('Vider les places ?',perso ? `Tous les placements de « ${escapeHtml(perso)} » pour ${curCls} seront effacés. Les autres dispositions ne changent pas.` : `Tous les placements de la vue ${which} pour ${curCls} seront effacés.`,()=>{
     getCls().seats=Array(((getCls().seats||[]).length)||N_SEATS).fill(null); saveS(); renderApp();
   });
 }
@@ -52715,12 +52833,14 @@ function _askRandomMixOptionsThenContinue(con){
       : (sexCounts.none>0 ? 'Aucun sexe renseigné dans la base — option indisponible' : 'Classe non mixte (uniquement '+(sexCounts.F>0?'filles':'garçons')+')');
     const sub = layout==='classic'
       ? 'Sur les tables de 2, alterner 1 fille + 1 garçon. Le surplus est placé sur les places isolées d\'abord, puis sur les tables non-appariables.'
+      : _uniLd() ? 'Sur deux places voisines, viser 1 fille + 1 garçon.'   // V11.6.77
       : 'Dans chaque îlot, viser 2 filles + 2 garçons. Cumulable avec une option de groupes (priorité aux groupes).';
     mkChk('fgMixTables', '👥 Mixité Filles/Garçons', sub, reason);
   }
 
   // Options groupes selon layout (masquées en mode Gr — un seul groupe actif par construction)
-  if(isGrMode){
+  if(_uniLd()){ /* V11.6.77 — layout personnalisé : pas d'îlots, ces options n'avaient aucun effet */ }
+  else if(isGrMode){
     // Aucune option Gr : par définition tous les élèves du mode Gr sont du même groupe
     const note=document.createElement('div');
     note.style.cssText='font-size:11px;color:var(--tx3);font-style:italic;padding:6px 12px;background:var(--sur2);border-radius:var(--r1);margin-top:4px';
@@ -53705,7 +53825,7 @@ function _doRandomPlace(cls, con, separerSpacing, mixOptions){
   }
 }
 function toggleLayout(){
-  if(typeof _s2Est==='function' && (_s2Actif() || _s2Est(layout))) layout=_s2EstIlots(layout) ? (/s3$/.test(layout) ? 'classic3' : 'classic2') : _s2IlotsDe(getCls());   // V11.5.94 ; V11.6.14 — salle 3
+  if(typeof _s2Est==='function' && (_s2Actif() || _s2Est(layout))) layout=_s2EstIlots(layout) ? 'classic3' : _s2IlotsDe(getCls());   // V11.5.94 ; V11.6.14 — salle 3
   else layout=layout==='classic'?'ilots':'classic';
   const lbl=document.getElementById('btn-lay-lbl');
   if(lbl) lbl.textContent=(typeof _s2Libelle==='function') ? _s2Libelle(layout) : (layout==='classic'?'Classique':'Îlots');
@@ -53833,6 +53953,82 @@ function _uniTransfert(src, P, Q){
     cand.forEach(([,,i,j])=>{ if(faits.has(i) || pris.has(j)) return; out[j]=src[i]; faits.add(i); pris.add(j); }); });
   return {out, places:faits.size, reste:eleves.length-faits.size};
 }
+/* ═══ V11.6.77 — PLAN UNIVERSEL : restes de la techno corrigés (accord de Nj, 28/12) ═══ */
+/** Layout personnalisé affiché (sa géométrie), ou null (salle de techno, Rangées / Îlots). */
+function _uniLd(){
+  if(!(typeof S!=='undefined' && S && S.reglages && S.reglages.pdcUniversel) || typeof layout==='undefined' || layout==='classic' || layout==='ilots' || _s2Est(layout)) return null;
+  const c=getCls(); return (c && c.layouts && c.layouts[layout] && Array.isArray(c.layouts[layout].seats)) ? c.layouts[layout] : null;
+}
+/** Rangs d'un layout dans l'ordre de l'écran : [{n, idx}], n = rang compté depuis le tableau (1 = devant), idx de gauche à droite. Pure. */
+function _uniRangs(ld){
+  const R={}; ((ld && ld.seats)||[]).forEach((p,i)=>{ if(p && p.row>=0 && p.col>=0) (R[p.row]=R[p.row]||[]).push(i); });
+  const L=Object.keys(R).map(Number).sort((a,b)=>a-b), haut=_getBoardPosition(ld)==='top';
+  return L.map((r,k)=>({n:haut ? k+1 : L.length-k, idx:R[r].sort((a,b)=>ld.seats[a].col-ld.seats[b].col)}));
+}
+/** Repère d'une place dans la liste des élèves : équipe en salle de techno, rang (R1 = devant) dans un layout. null = ancienne règle. */
+function _placeRepere(si){
+  const G=(typeof S2_GEO!=='undefined') ? S2_GEO[layout] : null; if(G && G.s3) return G.eqDe[si] || (layout==='classic3' ? 'Solo' : 'Allée');
+  const ld=_uniLd(); if(!ld) return null; const r=_uniRangs(ld).find(x=>x.idx.indexOf(si)>=0); return r ? 'R'+r.n : '—';
+}
+/** Layouts joints à un export. h = classe ou groupe, geo = classe qui porte la géométrie. Salle de techno : rien. */
+function _uniPourExport(h, geo){
+  if(!(S.reglages && S.reglages.pdcUniversel) || !h) return {};
+  geo=(h.layouts && Object.values(h.layouts).some(l=>l && Array.isArray(l.seats))) ? h : (geo || h); const out={}, lab=geo.layoutLabels||{};
+  Object.keys(geo.layouts||{}).forEach(id=>{ const l=geo.layouts[id]; if(!l || !Array.isArray(l.seats)) return; const o=(h.layouts||{})[id]||{};
+    out[id]={label:lab[id]||l.label||id, icon:l.icon||'🧱', rows:l.rows, cols:l.cols, boardPosition:_getBoardPosition(l), rowGaps:_getRowGaps(l), seats:l.seats.map(p=>p ? {row:p.row, col:p.col} : null),
+      students:l.seats.map((p,i)=>(o.students||[])[i]||null)}; });
+  return {layoutActif:geo.activeLayoutId||null, layouts:out};
+}
+/** Plan exporté en mode universel : ses layouts font foi, même s'il reste un ancien plan Rangées / Îlots dans le fichier. Pure. */
+function _uniSeul(d){ return !!(d && d.layouts && !d.seatsS2 && Object.keys(d.layouts).length); }
+/** Layout à prendre dans un fichier : l'actif s'il a des élèves, sinon le premier qui en a. Pure. */
+function _uniLidDe(d){ const L=(d && d.layouts)||{}, n=(k)=>!!(L[k] && Array.isArray(L[k].seats) && (L[k].students||[]).some(Boolean)); return n(d && d.layoutActif) ? d.layoutActif : (Object.keys(L).find(n) || null); }
+/** Import en plan universel. Fichier avec layouts : même implantation → élèves remis à leur place (repérée par sa position) ; sinon
+    le layout est ajouté, aucun layout existant n'est modifié. Ancien fichier : repris dans le layout actif, selon l'implantation. */
+function _uniPourImport(c, h, d, vues){
+  if(!c || !h || !d || !c.layouts) return;
+  const cle=(p)=>p.row+','+p.col, bon=(l)=>l && Array.isArray(l.seats) && l.seats.length<=400 && l.seats.every(p=>p && Number.isInteger(p.row) && Number.isInteger(p.col) && p.row>=0 && p.col>=0 && p.row<100 && p.col<100);
+  const poser=(id, a)=>{ if(h===c) c.layouts[id].students=a; else { _grpCustomOcc(h, c, id); h.layouts[id].students=a; } };
+  if(d.layouts){
+    const vers={};
+    Object.keys(d.layouts).forEach(id=>{ const l=d.layouts[id]; if(!bon(l)) return;
+      const haut=_getBoardPosition(l), sig=l.seats.map(cle).sort().join(' '), pareil=(k)=>{ const x=c.layouts[k]; return !!(x && bon(x) && _getBoardPosition(x)===haut && x.seats.map(cle).sort().join(' ')===sig); };
+      let t=pareil(id) ? id : Object.keys(c.layouts).find(k=>pareil(k) && !Object.values(vers).includes(k));
+      if(!t){ let n=1; while(c.layouts['custom'+n]) n++; t='custom'+n;
+        const max=(f)=>Math.max(0, ...l.seats.map(p=>p[f]+1));
+        c.layouts[t]={rows:Math.max(max('row'), Math.min(100, l.rows|0)), cols:Math.max(max('col'), Math.min(100, l.cols|0)), seats:l.seats.map(p=>({row:p.row, col:p.col})), students:Array(l.seats.length).fill(null),
+          icon:String(l.icon||'🧱').slice(0,4).replace(/[<>&"]/g,''), label:String(l.label||t).slice(0,20).replace(/[<>&"]/g,''), boardPosition:haut, rowGaps:_getRowGaps(l).filter(Number.isInteger)}; }
+      vers[id]=t; const par={}; l.seats.forEach((p,i)=>{ par[cle(p)]=(l.students||[])[i]||null; });
+      poser(t, c.layouts[t].seats.map(p=>(p && par[cle(p)])||null)); });
+    if(h===c && vers[d.layoutActif]) c.activeLayoutId=vers[d.layoutActif];
+    return;
+  }
+  const v=vues || {c:true, i:true}, s=d.seatsS2||{}, il=(d.nbIlots===8) ? 'ilots8s3' : 'ilots7s3';
+  const src=[v.c && ['classic3', s.classic3], v.c && ['classic', d.seatsClassic], v.i && [il, s[il]], v.i && ['ilots', d.seatsIlot]].find(x=>x && Array.isArray(x[1]) && x[1].some(Boolean));
+  const id=c.layouts[c.activeLayoutId] ? c.activeLayoutId : Object.keys(c.layouts)[0]; if(!src || !id) return;
+  const Q=_uniPositions(c, id); if(Q && Q.n) poser(id, _uniTransfert(src[1], _uniPositions(c, src[0]), Q).out);
+}
+/** Après un import : range les places là où elles sont affichées (salle de techno ou layouts). */
+function _planApresImport(c, h, d, vues){ if(S.reglages && S.reglages.pdcUniversel) _uniPourImport(c, h, d, vues); else _s3PourImport(h, d, vues); }
+/** Version TXT des layouts : rang par rang, dans l'ordre de l'écran. */
+function _uniPlanTxt(d, titre){
+  const out=[]; Object.keys(d.layouts).forEach(id=>{ const l=d.layouts[id]; if(!(l.students||[]).some(Boolean)) return; if(out.length) out.push('');
+    out.push(titre(l.label)); if(_getBoardPosition(l)==='top') out.push('(tableau)');
+    _uniRangs(l).forEach(r=>out.push('Rang '+r.n+(r.n===1 ? ' (devant)' : '')+' : '+r.idx.map(i=>l.students[i] ? getSeatLabel(l.students[i]) : '·').join(' | ')));
+    if(_getBoardPosition(l)!=='top') out.push('(tableau)'); });
+  return out.length ? out.join('\n') : 'Aucun élève placé.';
+}
+/** Vue téléphone d'un layout : {ld, rangs, seats, n} ou null. */
+function _pcmUni(cls){ const ld=_uniLd(); if(!ld) return null; const seats=cls.seats||[]; return {ld, seats, rangs:_uniRangs(ld), n:seats.filter(Boolean).length}; }
+/** Rang par rang, comme à l'écran. Paysage : colonnes et allées de la salle ; portrait ou plus de 10 colonnes : places à la suite. */
+function _pcmUniHtml(U){
+  const P=U.ld.seats, cols=[...new Set(P.filter(Boolean).map(p=>p.col))].sort((a,b)=>a-b), T=[], k={};
+  cols.forEach((c,i)=>{ if(i && c-cols[i-1]>1) T.push('14px'); T.push('minmax(0,1fr)'); k[c]=T.length; });
+  const tab='<div class="pcm-tableau">Tableau</div>', haut=_getBoardPosition(U.ld)==='top';
+  return '<div class="pcm-uni'+(cols.length<=10 ? ' pcm-uni-pos' : '')+'" style="--c:'+T.join(' ')+'">'+(haut ? tab : '')+U.rangs.map(r=>'<div class="pcm-rang"><div class="pcm-rang-n" title="Rang '+r.n+' depuis le tableau">R'+r.n+'</div><div class="pcm-rang-p">'
+    +r.idx.map(i=>'<div class="pcm-case" style="--k:'+k[P[i].col]+'">'+_pcmSeatHtml(U.seats[i]||null, false)+'</div>').join('')+'</div></div>').join('')+(haut ? '' : tab)+'</div>';
+}
+
 /** Dispositions d'où l'on peut reprendre (au moins un élève placé), sauf l'active. */
 function _uniSources(){
   const c=S.cl[curCls]; if(!c) return [];
@@ -53905,7 +54101,7 @@ function openRenameLayoutsModal(){
   extra.innerHTML = '';
   // Liste ordonnée : classic, ilots, puis les customs (ordre alpha)
   const layoutsToShow = [];
-  ['classic','ilots'].forEach(id => {
+  if(!(S.reglages && S.reglages.pdcUniversel)) ['classic','ilots'].forEach(id => {   // V11.6.77 — plus affichables en plan universel
     const entry = LAYOUTS_REGISTRY[id];
     if(entry) layoutsToShow.push({id, defaultLabel: entry.label, icon: entry.icon});
   });
@@ -55198,7 +55394,7 @@ function showAboutModal(){
     ['🧾 Fiches retour', 'décembre 2026',
      'Une fiche par élève : note, niveaux par compétence, points par question, commentaire proposé et modifiable. De 1 à 4 fiches par page A4.'],
     ['🪑 Plan de classe', 'décembre 2026',
-     'Salle 3 de techno, îlots en L avec tables dessinées ; rotation des 7 équipes, en îlots comme en classique ; seule la tuile d’un élève qui a des statuts s’agrandit ; pastille EBEP sur la place. Sujets A / B un jour de contrôle. Plan d’évaluation enregistré dès sa création, plans temporaires des deux demi-groupes conservés.'],
+     'Salle 3 de techno, îlots en L avec tables dessinées ; rotation des 7 équipes, en îlots comme en classique ; seule la tuile d’un élève qui a des statuts s’agrandit ; pastille EBEP sur la place. Sujets A / B un jour de contrôle. Plan d’évaluation enregistré dès sa création, plans temporaires des deux demi-groupes conservés. Une seule salle de techno ; sur téléphone, 7 ou 8 équipes et la vue rang par rang du plan universel.'],
     ['📓 Suivi des cahiers', 'décembre 2026',
      'Ramasser 5 prioritaires, une sélection ou toute la classe ; « Tout OK » par élève. Moyenne de cahier sur 5 avec « Bon ordre », exportable vers Pronote, hors moyenne des évaluations.'],
     ['📋 Cahier de texte et séances', 'décembre 2026',
