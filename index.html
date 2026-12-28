@@ -5015,7 +5015,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.79';
+const APP_VERSION = 'v11.6.80';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -7862,7 +7862,8 @@ function renderClassroomMobile(){
       + '<button class="psw-mob" id="psw-mob-taf"     onclick="toggleTafMode()"                title="Mode TAF">📌</button>'
     + '</div>'
     + '<div class="pcm-toggle-wrap">'
-      + '<div class="pcm-toggle'+(view==='ilots'?' act':'')+'" onclick="_pcmSetView(\'ilots\')">'+(_uniTel ? 'Plan' : 'Îlots')+'</div>'
+      + ((_pcmSalle3(cls) && _s3DeuxPlans(cls)) ? [7,8].map(n=>'<div class="pcm-toggle'+((view==='ilots' && _s2NbIlots(cls)===n)?' act':'')+'" onclick="_pcmIlots('+n+')">Îlots '+n+'</div>').join('')   // V11.6.80
+        : '<div class="pcm-toggle'+(view==='ilots'?' act':'')+'" onclick="_pcmSetView(\'ilots\')">'+(_uniTel ? 'Plan' : 'Îlots')+'</div>')
       + '<div class="pcm-toggle'+(view==='liste'?' act':'')+'" onclick="_pcmSetView(\'liste\')">Liste</div>'
     + '</div>'
     + '<div class="pcm-stu-count">'+nStu+'</div>'
@@ -50592,7 +50593,7 @@ function _s2Actif(){ const r=(typeof S!=='undefined' && S && S.reglages) || {}; 
 function _s2Salle(){ return _s2Actif() ? 3 : 1; }
 /** V11.6.14 — salle 3 : tables dessinées (explication des premiers cours) ; par défaut oui. */
 function _s3Tables(){ const r=(typeof S!=='undefined' && S && S.reglages) || {}; return r.salle3Tables!==false; }
-/** Îlots de la classe (téléphone, rotation, plan ouvert en premier) : son réglage ⚙. V11.6.79 — si ce plan est vide et l'autre
+/** Îlots de la classe (téléphone, plan ouvert en premier) : dernier choix. V11.6.79 — si ce plan est vide et l'autre
  *  rempli, c'est l'autre qui sert. Pure. */
 function _s2NbIlots(h){
   const n=(h && h.nbIlots===8) ? 8 : 7, s=(h && h.seatsS2) || {}, plein=(k)=>Array.isArray(s['ilots'+k+'s3']) && s['ilots'+k+'s3'].some(Boolean);
@@ -50602,8 +50603,12 @@ function _s2NbIlots(h){
 function _s3Suivant(l){ return ({classic3:'ilots7s3', ilots7s3:'ilots8s3', ilots8s3:'classic3'})[l] || ''; }
 let _s2VueChoisie='';   // classe ou groupe dont la vue 7 / 8 vient d'être choisie à la main (les autres s'ouvrent sur leur réglage)
 function _s2CleVue(){ return [typeof curGrpInter!=='undefined' && curGrpInter || '', typeof curGroupeId!=='undefined' && curGroupeId || '', curCls||''].join('|'); }
-/** Nombre d'îlots à AFFICHER : la vue choisie pour cette classe, sinon son réglage. */
-function _s2NbVue(h){ return (_s2VueChoisie===_s2CleVue() && _s2EstIlots(layout)) ? (/^ilots8/.test(layout) ? 8 : 7) : _s2NbIlots(h); }
+/** Nombre d'îlots à AFFICHER : la vue en cours si elle vient d'être choisie pour cette classe ou si son plan est rempli, sinon le plan de la classe. */
+function _s2NbVue(h){
+  if(!_s2EstIlots(layout)) return _s2NbIlots(h);
+  const n=/^ilots8/.test(layout) ? 8 : 7, a=((h && h.seatsS2) || {})['ilots'+n+'s3'];
+  return (_s2VueChoisie===_s2CleVue() || (Array.isArray(a) && a.some(Boolean))) ? n : _s2NbIlots(h);
+}
 function _s2IlotsDe(h){ return _s2NbIlots(h)===8 ? 'ilots8s3' : 'ilots7s3'; }
 /** Places d'une géométrie de la nouvelle salle (créées / complétées à la volée). */
 function _s2Seats(h, l){
@@ -50877,7 +50882,8 @@ function _s3PlanTxt(d, titre){
 function _s3OuvrirRotation(){
   if(typeof _tempBlock==='function' && _tempBlock('la rotation des équipes')) return;
   const h=_s2PorteurCourant(); if(!h) return;
-  if(layout==='ilots8s3' || _s2NbIlots(h)===8){ showDropToast('ℹ️ La rotation est prévue pour 7 îlots. Repasse la classe en 7 îlots (⚙) pour l’utiliser.'); return; }
+  const plein=(k)=>_s2Seats(h, k).some(Boolean);   // V11.6.80
+  if(layout==='ilots8s3' || (plein('ilots8s3') && !plein('ilots7s3'))){ showDropToast(plein('ilots7s3') ? 'ℹ️ La rotation est prévue pour 7 îlots : passe en Classique ou en Îlots 7' : 'ℹ️ La rotation est prévue pour 7 îlots : remplis d’abord ce plan (Îlots 7, puis ⋯ Plus › Sync class.↔îlot)'); return; }
   const l=layout, autre=(l==='classic3') ? 'ilots7s3' : 'classic3', cl=_s2Seats(h,'classic3'), il=_s2Seats(h,'ilots7s3');
   if(!_s2Seats(h, l).some(Boolean)){ showDropToast('ℹ️ Le plan '+_s2Libelle(l)+' est vide'); return; }
   const vide=!_s2Seats(h, autre).some(Boolean), accord=vide || _s3DAccord(cl, il);
@@ -50984,6 +50990,9 @@ function _s2SyncChoix(){
     extra.appendChild(b); };
   btn('s2-sync-vers-ilots', ncl+' → '+nil, il==='ilots7s3' ? 'Chaque équipe reçoit sa table et sa table solo ; les élèves de l’EQ8 se partagent entre l’EQ2 et l’EQ1.' : s3 ? 'Chacun garde sa place dans son îlot (ordinateur, petit côté, grand côté) ; les élèves de l’allée vont aux places libres les plus proches.' : 'Chaque îlot reçoit la grande table de l’équipe et sa table rattachée (centre ou petite table) ; table de l’équipe 8 : places volantes en îlots 7.', cl, il);
   btn('s2-sync-vers-classique', nil+' → '+ncl, il==='ilots7s3' ? 'Chaque équipe retourne à sa table et à sa table solo ; l’EQ2 et l’EQ1 remplissent la table EQ8.' : s3 ? 'Chacun garde sa place dans son îlot ; les autres vont aux places libres les plus proches (allée comprise).' : 'Chaque îlot retourne à la grande table de l’équipe et à sa table rattachée.', il, cl);
+  if(s3 && _s2EstIlots(layout)){ const x=(layout==='ilots8s3') ? 'ilots7s3' : 'ilots8s3';   // V11.6.80 — reprise 7 ↔ 8, avant dans ⚙
+    if(_s2Seats(h, x).some(Boolean)){ btn('s2-sync-78', _s2Libelle(x)+' → '+_s2Libelle(layout), 'Chaque équipe garde son îlot ; le plan '+_s2Libelle(x)+' reste intact.', x, layout);
+      document.getElementById('s2-sync-78').onclick=()=>{ closeModal(); _s2Reprendre78(); }; } }
   if(s3 && layout==='classic3'){ const x=(il==='ilots8s3') ? 'ilots7s3' : 'ilots8s3', nx=_s2Libelle(x);   // V11.6.79 — l'autre plan en îlots
     btn('s2-sync-vers-ilots-2', ncl+' → '+nx, 'Le plan '+nx+' est refait à partir de '+ncl+'.', cl, x);
     if(_s2Seats(h, x).some(Boolean)) btn('s2-sync-vers-classique-2', nx+' → '+ncl, 'Le plan '+ncl+' est refait à partir de '+nx+'.', x, cl); }
@@ -51379,25 +51388,15 @@ function renderSalle2(area){
   const P=_s2Placement(lay, Hs, {nb:_s2NbIlots(cls), nSt:(cls.students||[]).length, seats, tables:s3 && _s3Tables(), largeur:s3 ? (area.clientWidth||0) : 0});
   const coin=document.createElement('div'); coin.className='s2-coin'; coin.style.cssText='position:relative;height:0;width:100%;z-index:30';   // V11.6.24
   const ouvrir=document.createElement('button'); ouvrir.type='button'; ouvrir.id='s2-menu'; ouvrir.textContent='⚙';
-  ouvrir.title='Réglages de la salle : îlots, tables'; ouvrir.setAttribute('aria-label', ouvrir.title); ouvrir.setAttribute('aria-expanded', String(_s2MenuOuvert));
+  ouvrir.title='Réglages de la salle : tables'; ouvrir.setAttribute('aria-label', ouvrir.title); ouvrir.setAttribute('aria-expanded', String(_s2MenuOuvert));
   ouvrir.style.cssText='position:absolute;left:-18px;top:-24px;width:24px;height:24px;padding:0;border-radius:50%;border:1.5px solid var(--brd2);background:var(--sur);color:var(--tx2);font-size:13px;line-height:1;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12)';
   coin.appendChild(ouvrir);
   const bar=document.createElement('div'); bar.className='s2-nb-ilots';
   bar.style.cssText='position:absolute;left:12px;top:-24px;display:'+(_s2MenuOuvert ? 'flex' : 'none')+';flex-wrap:wrap;align-items:center;gap:6px;width:max-content;max-width:380px;padding:10px 12px;font-size:12px;font-weight:700;color:var(--tx2);background:var(--sur);border:1px solid var(--brd);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.18)';
   ouvrir.onclick=()=>{ _s2MenuOuvert=!_s2MenuOuvert; bar.style.display=_s2MenuOuvert ? 'flex' : 'none'; ouvrir.setAttribute('aria-expanded', String(_s2MenuOuvert)); };
-  if(_s2EstIlots(lay)){
-    bar.appendChild(document.createTextNode('Îlots de la classe :'));
-    [7,8].forEach(n=>{ const b=document.createElement('button'); b.type='button'; b.id='s2-ilots-'+n;
-      const on=(_s2NbIlots(cls)===n);
-      b.style.cssText='padding:3px 10px;border-radius:6px;font:inherit;font-weight:800;cursor:pointer;border:1.5px solid #111418;'+(on ? 'background:#111418;color:#fff' : 'background:#fff;color:#111418');
-      b.title='Plan à '+n+' îlots : celui de la classe à l’ouverture, sur téléphone et pour la rotation'; b.textContent=n+' îlots'; b.onclick=()=>_s2ChoisirNbIlots(n); bar.appendChild(b); });
-    { const autre=/^ilots8/.test(lay) ? 7 : 8, b=document.createElement('button'); b.type='button'; b.id='s2-reprendre78';   // V11.5.106
-      b.style.cssText='margin-left:6px;padding:3px 10px;border-radius:6px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid #1D4ED8;background:var(--sur);color:#1D4ED8';
-      b.textContent='⇄ Reprendre les '+autre+' îlots'; b.title='Copie ici le plan à '+autre+' îlots (chaque équipe garde son îlot ; le plan à '+autre+' îlots reste intact)';
-      b.onclick=()=>_s2Reprendre78(); bar.appendChild(b); }
-  }
+  // V11.6.80 — 7 / 8 îlots : le bouton Classique / Îlots 7 / Îlots 8 ; reprise 7 ↔ 8 : ⋯ Plus › Sync class.↔îlot (demande de Nj, 28/12)
   if(s3){ const tb=document.createElement('button'); tb.type='button'; tb.id='s3-tables';   // V11.6.14 — tables dessinées (premiers cours)
-    const on=_s3Tables(); tb.style.cssText='margin-left:12px;padding:3px 10px;border-radius:6px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid #92400E;'+(on ? 'background:#92400E;color:#fff' : 'background:var(--sur);color:#92400E');
+    const on=_s3Tables(); tb.style.cssText='padding:3px 10px;border-radius:6px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid #92400E;'+(on ? 'background:#92400E;color:#fff' : 'background:var(--sur);color:#92400E');
     tb.textContent=on ? '🪑 Tables affichées' : '🪑 Afficher les tables'; tb.title='Dessine les tables de la salle (pour l’expliquer aux élèves les premiers cours). Les places ne changent pas.';
     tb.onclick=()=>_s3BasculerTables(); bar.appendChild(tb); }
   const SUJ=_sujActif() ? _sujResultat(lay, seats) : null;   // V11.6.57 — enregistrés / figés   // V11.6.41 — sujets A / B d'une évaluation
@@ -51458,12 +51457,10 @@ function renderSalle2(area){
   tab.textContent='Tableau · Enseignant';
   area.appendChild(tab);
 }
-function _s2ChoisirNbIlots(n){
-  const c=getCls(); if(!c) return;
-  c.nbIlots=(n===8) ? 8 : 7;
-  if(_s2EstIlots(layout)){ layout=(n===8) ? 'ilots8s3' : 'ilots7s3'; _s2VueChoisie=_s2CleVue(); }   // V11.6.79 — même si ce plan est encore vide
-  saveS(); renderApp();
-}
+/** V11.6.80 — Les deux plans en îlots sont remplis : le téléphone propose « Îlots 7 » et « Îlots 8 ». Pure. */
+function _s3DeuxPlans(h){ const s=(h && h.seatsS2) || {}; return ['ilots7s3','ilots8s3'].every(k=>Array.isArray(s[k]) && s[k].some(Boolean)); }
+/** Téléphone : plan en îlots affiché pour cette classe. */
+function _pcmIlots(n){ const h=getCls(); if(!h) return; h.nbIlots=(n===8) ? 8 : 7; S.pcMobileView='ilots'; saveS(); renderClassroomMobile(); }
 /** Passe à la salle de techno (désactive le plan universel ; les dispositions personnelles restent en mémoire). V11.6.77 : plus de choix entre trois salles. */
 function toggleSalle2(n){
   if(n!==3){ _salleChoix(); return; }
@@ -53860,7 +53857,7 @@ function toggleLayout(){
   if(lbl) lbl.textContent=(typeof _s2Libelle==='function') ? _s2Libelle(layout) : (layout==='classic'?'Classique':'Îlots');
   renderApp();
   if(suiv && _s2EstIlots(suiv)) try{ const h=_s2PorteurCourant(), a=(suiv==='ilots8s3') ? 7 : 8;   // plan vide : dire comment le remplir
-    if(h && !(getCls().seats||[]).some(Boolean) && _s2Seats(h, 'ilots'+a+'s3').some(Boolean)) showDropToast('ℹ️ Plan à '+(15-a)+' îlots vide : ⚙ › « Reprendre les '+a+' îlots » pour le remplir');
+    if(h && !(getCls().seats||[]).some(Boolean) && _s2Seats(h, 'ilots'+a+'s3').some(Boolean)) showDropToast('ℹ️ Plan à '+(15-a)+' îlots vide : ⋯ Plus › « Sync class.↔îlot » pour le remplir depuis Îlots '+a);
     else if(h && !(getCls().seats||[]).some(Boolean) && _s2Seats(h, 'classic3').some(Boolean)) showDropToast('ℹ️ Plan à '+(15-a)+' îlots vide : ⋯ Plus › « Sync class.↔îlot » pour le remplir'); }catch(e){}
 }
 // V020-v181.8.1 — PdC Universel : bascule vers un layout précis (remplace toggleLayout binaire
