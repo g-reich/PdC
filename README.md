@@ -165,11 +165,7 @@ L'application est écrite en HTML, CSS et JavaScript, sans framework ni étape d
 | `outils/verif.mjs` | Vérifications à lancer après une modification (`node outils/verif.mjs`) |
 | `CLAUDE.md` | Conventions du projet et règles de version |
 
-Pour l'essayer en local, servez le dossier avec un petit serveur web, puis ouvrez <http://localhost:8000> :
-
-```bash
-python3 -m http.server 8000
-```
+Pour l'essayer en local, ouvrez `index.html` dans votre navigateur.
 
 ## Licence
 
