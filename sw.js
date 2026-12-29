@@ -20,7 +20,7 @@
    incrémente CACHE_NAME.
    ════════════════════════════════════════════════════════════════════ */
 
-const CACHE_NAME = 'planclasse-v11-18-6';
+const CACHE_NAME = 'planclasse-v11-18-7';
 
 const PRECACHE_URLS = [
   './',                // = index.html dans le scope
