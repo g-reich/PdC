@@ -5015,7 +5015,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.80';
+const APP_VERSION = 'v11.6.81';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -21101,7 +21101,7 @@ const _PAL_ACTIONS = [
    run:()=>{ _palDeep('donnees','psec-stockage'); }},
   {id:'act-svg', icon:'🕰️', label:'Explorer les sauvegardes…',
    sub:'Comparer une sauvegarde à maintenant, réintroduire ce qui a été perdu',
-   kw:'sauvegarde sauvegardes backup backups historique comparer restaurer récupérer perdu perte synchro réintroduire',
+   kw:'sauvegarde sauvegardes backup backups historique comparer restaurer récupérer perdu perte synchro réintroduire parcourir suivre suivi cours évaluations notes',
    run:()=>{ _svgOuvrir(); }},
   {id:'act-creer-groupe', icon:'👥', label:'Créer un groupe inter-classes…',
    sub:'Paramètres › 📚 Groupes & matières › Groupes',
@@ -21136,7 +21136,7 @@ const _PAL_ACTIONS = [
 // reste tel quel : il dessine aussi les tuiles). Même forme que le lanceur.
 const _PAL_ECRANS_EXTRA = [
   {ic:'💞', full:'Affinités · Avec qui travailler (sondage des élèves)', kw:'affinites affinite sondage avec qui travailler binome groupe sociogramme', fn:()=>{ openAffinites(typeof curCls!=='undefined' ? curCls : ''); }},   // V11.5.26
-  {ic:'📊', full:'Évaluations · Carnet, évaluations, bibliothèque de grilles', kw:'evaluations evaluation notes carnet grille criteres bareme niveaux indicateurs pronote', fn:()=>{ openEvaluations({cls:(typeof curCls!=='undefined' ? curCls : '')}); }},   // V11.5.32
+  {ic:'📊', full:'Évaluations · Carnet, évaluations, bibliothèque de grilles', kw:'evaluations evaluation notes carnet grille criteres bareme niveaux indicateurs pronote analyser analyse questions reussite remediation fiche fiches retour eleve commentaire export exporter excel xlsx neutraliser desactiver question non repondu nr', fn:()=>{ openEvaluations({cls:(typeof curCls!=='undefined' ? curCls : '')}); }},   // V11.5.32
   {ic:'👥', full:'Groupes · Générateur de groupes de travail', kw:'groupes groupe generateur travail equipes binomes ilots roles', fn:()=>{ _grtChoix(typeof curCls!=='undefined' ? curCls : ''); }},   // V11.5.30
   {ic:'➕', full:'Ajouter un cours · Cours exceptionnel, déplacé, rattrapé (EDT)', kw:'ajouter cours edt emploi du temps exceptionnel deplace deplacer rattrapage rattraper remplacer report reporter seance supplementaire', fn:()=>{ try{ _modalReinit(); }catch(e){} edtActAdd(); }},   // V11.5.47 — sans passer par un cours sélectionné
   {ic:'🤒', full:'Mes absences · Déclarer une absence (cours annulés)', kw:'absence absences absent malade maladie arret conge formation stage declarer annuler cours prof', fn:()=>{ openAbsencesModal(); }},   // V11.5.46
@@ -21145,7 +21145,7 @@ const _PAL_ECRANS_EXTRA = [
    kw:'espace prof supervision semaine prête calendrier 5 jours préparer tableau de bord mode prof',
    fn:()=>{ openEspaceProf(); }},
   {ic:'🗓️', full:'Saisir mes cours · Composer les cours du niveau',
-   kw:'saisir saisie cours composer bibliothèque séance préparer contenu',
+   kw:'saisir saisie cours composer bibliothèque séance préparer contenu insérer document /doc ebep photocopies adapté /eval taf',
    fn:()=>{ openSaisieCours(); }},
   {ic:'📋', full:'Cahier de texte du jour · Tous les cours, prêts pour Pronote',
    kw:'cahier texte cdt pronote journée jour copier',
@@ -21168,7 +21168,7 @@ const _PAL_ECRANS_EXTRA = [
    fn:()=>{ openProgression(); showProgTab('couverturemk'); }},
   // V11.6.2 — écrans arrivés en novembre
   {ic:'📓', full:'Suivi des cahiers · Vérifiés, oubliés, à représenter, à ramasser',
-   kw:'cahier cahiers verification verifier verifie ramasser ramassage oubli oublis oc maj representer mettre a jour soigne complet',
+   kw:'cahier cahiers verification verifier verifie ramasser ramassage oubli oublis oc maj representer mettre a jour soigne complet moyenne note bon ordre export exporter pronote',
    fn:()=>{ openCahiers({cls:(typeof curCls!=='undefined' && curCls) ? curCls : null}); }},
   {ic:'🏆', full:'Évaluations › Rattrapages · Récapitulatif par évaluation',
    kw:'rattrapage rattrapages rattraper absent absents evaluation recapitulatif recap',
@@ -21261,10 +21261,10 @@ const _PAL_OUTILS_COURS = [
    kw:'bilan classe avancement cours restants effectues indicateurs resultats progression jusqu date periode trimestre semestre',
    precond:()=>(curCls && S.cl && S.cl[curCls] ? {ok:true} : {ok:false, why:'Ouvrez une classe, ou tapez son nom (ex. 3E5)'}),
    run:()=>{ openBilanClasse(curCls); }},   // V11.6.16
-  {id:'act-salle3-tables', icon:'🪑', label:'Salle 3 : afficher / masquer les tables',
+  {id:'act-salle3-tables', icon:'🪑', label:'Salle de techno : afficher / masquer les tables',
    sub:'Tables dessinées pour l’expliquer aux élèves, ou tuiles jointives',
    kw:'tables table afficher masquer salle 3 dessin explication premiers cours tuiles',
-   precond:()=>((typeof _s2Est==='function' && S2_GEO[layout] && S2_GEO[layout].s3 && _palPlanOuvert()) ? {ok:true} : {ok:false, why:'Ouvrez un plan de la salle 3'}),
+   precond:()=>((typeof _s2Est==='function' && S2_GEO[layout] && S2_GEO[layout].s3 && _palPlanOuvert()) ? {ok:true} : {ok:false, why:'Ouvrez un plan de la salle de techno'}),
    run:()=>{ _s3BasculerTables(); }},   // V11.6.14
   {id:'act-cahiers-ramasser', icon:'📓', label:'Ramasser les cahiers (5 prioritaires)',
    sub:'Fiche de vérification pour les élèves en tête du suivi des cahiers',
