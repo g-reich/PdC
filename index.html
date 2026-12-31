@@ -5015,7 +5015,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.81';
+const APP_VERSION = 'v27.1.1';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -38032,6 +38032,115 @@ if(typeof window !== 'undefined'){
   window.addEventListener('load', () => setTimeout(fdjTryAutoShow, 2000));
 }
 
+/* ═══ V27.1.1 — FENÊTRE DE PREMIÈRE OUVERTURE (demande de Nj, 27/12) ═══
+   Nouvelle numérotation (année.mois.nombre) et deux adresses qui coexistent.
+   Attention : « planclasse » sur GitHub, « planclass » (sans e) sur La Forge.
+   Une fois par navigateur ET par adresse (localStorage, pas dans S). À revoir depuis À propos.
+   Remplace l'ouverture automatique de « Bienvenue » (Nj, 27/12), qui reste dans À propos › Premiers pas.
+   Construite en createElement : invariants du fichier inchangés. */
+const NV_CLE='pc_nv_deux_adresses';
+const NV_ADRESSES=[
+  {hote:'planclasse.github.io', nom:'GitHub', debut:'planclass', e:'e', fin:'.github.io/PdC', url:'https://planclasse.github.io/PdC/', aide:'L’adresse habituelle, toujours active', aideN:'« planclasse » s’écrit avec un e'},
+  {hote:'planclass.forge.apps.education.fr', nom:'La Forge', debut:'planclass', e:'', fin:'.forge.apps.education.fr/PdC', url:'https://planclass.forge.apps.education.fr/PdC/', aide:'Attention : « planclass » s’écrit sans e', aideN:'« planclass » s’écrit sans e'}
+];
+/** 'v27.1.1' → ['27','1','1']. Pure. */
+function _nvMorceaux(version){ const p=String(version||'').replace(/^v/i,'').split('.'); return [p[0]||'', p[1]||'', p[2]||'']; }
+function _nvAVoir(){ try{ return localStorage.getItem(NV_CLE)!=='1'; }catch(e){ return false; } }
+/** Aucun élève dans aucune classe : on découvre l'application (ou on arrive d'une adresse à l'autre). Pure. */
+function _nvNouveau(etat){ const cl=(etat&&etat.cl)||{}; return !Object.keys(cl).some(k=>cl[k] && (cl[k].students||[]).length>0); }
+function _nvStyles(){
+  if(document.getElementById('nv-styles')) return;
+  const st=document.createElement('style'); st.id='nv-styles';
+  st.textContent=
+    '#nv-fond{position:fixed;inset:0;z-index:9200;background:rgba(20,15,10,.6);display:flex;align-items:center;justify-content:center;padding:16px;font-family:"DM Sans",sans-serif}'+
+    '#nv-boite{width:820px;max-width:100%;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:auto;background:#F5F3EE;color:#19170E;border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.4);display:grid;grid-template-columns:270px 1fr;outline:none}'+
+    '#nv-num{background:#B91C1C;color:#fff;padding:30px 26px;display:flex;flex-direction:column;justify-content:space-between;gap:20px;font-size:15px;line-height:1.5}'+
+    '#nv-num .nv-v{font-family:"DM Serif Display",serif;font-size:78px;line-height:1;letter-spacing:-.02em;white-space:nowrap}'+
+    '#nv-num dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:baseline}'+
+    '#nv-num dt{font-family:"DM Serif Display",serif;font-size:24px;line-height:1.3}'+
+    '#nv-corps{padding:26px 28px 24px}'+
+    '#nv-corps h2{font-family:"DM Serif Display",serif;font-weight:400;font-size:27px;line-height:1.15}'+
+    '#nv-corps p{font-size:14px;line-height:1.55;color:#4A463B;margin-top:6px}'+
+    '.nv-ad{background:#fff;border:1.5px solid #D2CEC2;border-radius:12px;padding:13px 16px;margin-top:12px}'+
+    '.nv-ad.nv-ici{border-color:#B91C1C}'+
+    '.nv-t{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:24px;font-size:15px;font-weight:700}'+
+    '.nv-t span{font-size:12px;font-weight:700;background:#B91C1C;color:#fff;border-radius:20px;padding:3px 10px;white-space:nowrap}'+
+    '.nv-ad a{display:inline-block;margin-top:3px;font-size:15.5px;font-weight:600;color:#19170E;overflow-wrap:anywhere;text-decoration:none}'+
+    '.nv-ad a:hover{text-decoration:underline}.nv-ad a b{color:#B91C1C;font-weight:800}'+
+    '.nv-ad small{display:block;margin-top:3px;font-size:13px;color:#615C50}'+
+    '#nv-etapes{margin:10px 0 0 20px;font-size:14px;line-height:1.55;color:#4A463B}#nv-etapes li{margin-top:4px}'+
+    '#nv-pied{display:flex;justify-content:flex-end;align-items:center;gap:14px;flex-wrap:wrap;margin-top:18px}'+
+    '#nv-pied button{min-height:44px;border-radius:9px;font-size:15px;font-weight:700;cursor:pointer;border:0}'+
+    '#nv-comment{background:transparent;color:#19170E;text-decoration:underline;padding:0 6px}#nv-ok{background:#19170E;color:#fff;padding:0 24px}'+
+    '#nv-boite button:focus-visible,#nv-boite a:focus-visible{outline:3px solid #1D4ED8;outline-offset:2px}'+
+    '@media(max-width:700px){#nv-boite{grid-template-columns:1fr}#nv-num{padding:20px 22px;gap:10px}#nv-num .nv-v{font-size:60px}#nv-num dl{grid-template-columns:repeat(3,auto);grid-auto-flow:column;grid-template-rows:auto auto;gap:0 18px;justify-content:start}#nv-corps{padding:20px 22px}.nv-ad{padding:12px 13px}.nv-ad a{font-size:14px}}';
+  document.head.appendChild(st);
+}
+function openNouvelleVersion(force){
+  if(!force && !_nvAVoir()) return;
+  if(document.getElementById('nv-fond')) return;
+  _nvStyles();
+  const E=(tag,txt,id)=>{ const n=document.createElement(tag); if(txt) n.textContent=txt; if(id) n.id=id; return n; };
+  const avant=document.activeElement, v=_nvMorceaux(APP_VERSION), hote=location.hostname, nouveau=_nvNouveau(S);   // nouveau : variante « Bienvenue » (Nj, 31/12)
+  const fond=E('div','','nv-fond'), boite=E('div','','nv-boite');
+  boite.setAttribute('role','dialog'); boite.setAttribute('aria-modal','true'); boite.setAttribute('aria-labelledby','nv-titre'); boite.tabIndex=-1;
+
+  const num=E('div','','nv-num');
+  // Les vœux seulement en janvier 2027 : la fenêtre peut s'ouvrir bien plus tard chez certains.
+  const auj=new Date(), voeux=auj.getFullYear()===2027 && auj.getMonth()===0;
+  num.appendChild(E('div', nouveau ? (voeux?'Bonne année et bienvenue sur PlanClasse !':'Bienvenue sur PlanClasse !') : (voeux?'Bonne année ! ':'')+'PlanClasse change de numérotation.'));
+  const gros=E('div',v.join('.')); gros.className='nv-v'; num.appendChild(gros);
+  const dl=E('dl'); [[v[0],'l’année'],[v[1],'le mois'],[v[2],'la version du mois']].forEach(x=>{ dl.appendChild(E('dt',x[0])); dl.appendChild(E('dd',x[1])); });
+  num.appendChild(dl); boite.appendChild(num);
+
+  const corps=E('div','','nv-corps');
+  corps.appendChild(E('h2', nouveau?'PlanClasse a deux adresses':'PlanClasse a maintenant deux adresses','nv-titre'));
+  corps.appendChild(E('p','C’est la même application, dans la même version.'));
+  NV_ADRESSES.forEach(a=>{
+    const ici=a.hote===hote, c=E('div'); c.className='nv-ad'+(ici?' nv-ici':'');
+    const t=E('div',a.nom); t.className='nv-t'; if(ici) t.appendChild(E('span','Vous êtes ici')); c.appendChild(t);
+    const l=E('a'); l.href=a.url; l.target='_blank'; l.rel='noopener';
+    if(a.e){ l.append(a.debut, E('b',a.e), a.fin); } else { l.append(E('b',a.debut), a.fin); }
+    c.appendChild(l); c.appendChild(E('small', nouveau?a.aideN:a.aide)); corps.appendChild(c);
+  });
+  const p=E('p'); p.style.marginTop='14px';
+  p.append(E('b','Vos données ne passent pas seules d’une adresse à l’autre.'),' Choisissez une adresse et gardez-la.'); corps.appendChild(p);
+  const ol=E('ol','','nv-etapes'); ol.hidden=true;
+  // Sans données ici, celui qui change d'adresse vient de l'AUTRE : les étapes sont dites dans ce sens.
+  (nouveau ? ['À l’autre adresse, synchronisez avec 🔄 si vous utilisez Dropbox ou Google Drive, puis enregistrez une sauvegarde avec 💾.',
+   'Ici, avec synchro : connectez votre compte dans Paramètres › Données, cliquez sur 🔄, puis choisissez « ⬇ Récupérer ». Surtout pas « ⬆ Envoyer », qui remplacerait vos données par une application vide.',
+   'Ici, sans synchro : importez votre sauvegarde avec 📂.',
+   'Vérifiez vos classes et vos notes, puis n’utilisez plus que cette adresse.'] :
+  ['Ici, synchronisez avec 🔄 si vous utilisez Dropbox ou Google Drive, puis enregistrez une sauvegarde avec 💾.',
+   'À l’autre adresse, avec synchro : connectez votre compte dans Paramètres › Données, cliquez sur 🔄, puis choisissez « ⬇ Récupérer ». Surtout pas « ⬆ Envoyer », qui remplacerait vos données par une application vide.',
+   'À l’autre adresse, sans synchro : importez votre sauvegarde avec 📂.',
+   'Vérifiez vos classes et vos notes, puis n’utilisez plus que cette adresse.']).forEach(x=>ol.appendChild(E('li',x)));
+  corps.appendChild(ol);
+
+  const fermer=()=>{
+    try{ localStorage.setItem(NV_CLE,'1'); }catch(e){}
+    document.removeEventListener('keydown', clavier, true); fond.remove();
+    try{ if(avant && avant.focus) avant.focus(); }catch(e){}
+  };
+  const pied=E('div','','nv-pied'), quest=nouveau?'Vous veniez de l’autre adresse ?':'Comment changer d’adresse ?', com=E('button',quest,'nv-comment'), ok=E('button','C’est compris','nv-ok');
+  com.type=ok.type='button'; com.setAttribute('aria-expanded','false'); com.setAttribute('aria-controls','nv-etapes');
+  com.onclick=()=>{ ol.hidden=!ol.hidden; com.setAttribute('aria-expanded', String(!ol.hidden)); com.textContent=ol.hidden?quest:'Masquer les étapes'; if(!ol.hidden) ol.scrollIntoView({block:'nearest'}); };
+  ok.onclick=fermer; pied.append(com, ok); corps.appendChild(pied); boite.appendChild(corps);
+  // Clavier gardé dans la fenêtre : Échap ferme, Tab tourne, les raccourcis de l'appli ne partent pas dessous.
+  const clavier=(e)=>{
+    e.stopPropagation();
+    if(e.key==='Escape'){ e.preventDefault(); fermer(); return; }
+    if(e.key!=='Tab') return;
+    const f=[...boite.querySelectorAll('a,button')], i=f.indexOf(document.activeElement);
+    e.preventDefault(); f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus();
+  };
+  document.addEventListener('keydown', clavier, true);
+  fond.appendChild(boite); document.body.appendChild(fond); boite.focus();
+}
+if(typeof window !== 'undefined'){
+  window.addEventListener('load', () => setTimeout(()=>{ try{ openNouvelleVersion(false); }catch(e){ console.warn('[nv]', e); } }, 800));
+}
+
 /* ───────────────────────────────────────────────────────────────────────
    V034-v181.14.9 — Popup de bienvenue
    Affiché à la première ouverture sur une machine, et tant que
@@ -38151,6 +38260,7 @@ function showWelcomePopup(force){
   lblTxt.textContent = 'Ne plus afficher au démarrage';
   lbl.appendChild(lblTxt);
   foot.appendChild(lbl);
+  if(force) lbl.style.visibility='hidden';   // V27.1.1 — ne s'ouvre plus au démarrage : case sans objet
 
   const btn = document.createElement('button');
   btn.className = 'bp';
@@ -38175,11 +38285,7 @@ function showWelcomePopup(force){
   btn.focus();
 }
 
-// Affichage automatique au démarrage (3 s après load pour laisser l'app
-// se stabiliser et ne pas masquer un éventuel autre popup d'urgence).
-if(typeof window !== 'undefined'){
-  window.addEventListener('load', () => setTimeout(()=>showWelcomePopup(false), 3000));
-}
+// V27.1.1 — plus d'ouverture automatique : remplacée par openNouvelleVersion ; ouverte depuis À propos › Premiers pas.
 
 /* ══════════════════════════════════════════════════════════════════════════
    V035-V11.3.40 — Numéro de cours (EDT de l'accueil)
@@ -55395,6 +55501,8 @@ function showAboutModal(){
   const ver=document.createElement('div');
   ver.style.cssText='font-size:11px;color:var(--tx3);margin-bottom:8px';
   ver.textContent='Version '+((typeof APP_VERSION==='string')?APP_VERSION:'');
+  [['nv-revoir','Les deux adresses',()=>openNouvelleVersion(true)],['nv-premiers-pas','Premiers pas',()=>showWelcomePopup(true)]].forEach(x=>{   // V27.1.1
+    const b=document.createElement('button'); b.type='button'; b.className='bs'; b.id=x[0]; b.style.cssText='font-size:11px;padding:2px 8px;margin-left:8px'; b.textContent=x[1]; b.onclick=x[2]; ver.appendChild(b); });
   root.appendChild(ver);
   try{ root.appendChild(_majLigneAPropos()); }catch(e){ console.warn('[maj] à propos', e); }   // V11.5.5
   try{ const l=root.querySelector('.maj-ap'); l.insertBefore(_sigBouton(), l.children[1]||null); }catch(e){ console.warn('[signaler] à propos', e); }   // V11.6.68
