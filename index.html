@@ -5015,7 +5015,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v27.1.1';
+const APP_VERSION = 'v27.1.2';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -51581,7 +51581,7 @@ function toggleSalle2(n){
 function _salleChoix(){
   if(!(S.reglages && S.reglages.pdcUniversel)){ try{ showDropToast('🏫 La salle de techno est déjà utilisée'); }catch(e){} return; }
   showModal('Salle de techno et plan universel', 'Les plans de la salle de techno (Classique 3 et îlots) ne s’utilisent pas avec le <b>plan de classe universel</b>, activé sur cet appareil. '
-    +'Il sera <b>désactivé</b> (Paramètres › Plans &amp; Contraintes › Plans de classe) ; vos dispositions personnelles restent en mémoire et reviennent si vous le réactivez.', ()=>toggleSalle2(3));
+    +'Il sera <b>désactivé</b> (Paramètres › Plans &amp; Contraintes › Plans de classe) ; vos dispositions personnelles restent en mémoire et reviennent si vous le réactivez.', ()=>toggleSalle2(3), false, true);   // V27.1.2 : texte avec balises (elles s'affichaient telles quelles)
   const mok=document.getElementById('mok'); if(mok) mok.textContent='Passer à la salle de techno';
 }
 function _s3BasculerTables(){
@@ -55521,7 +55521,14 @@ function showAboutModal(){
   // que l'utilisateur voit ou fait, pas le récit des corrections — ce détail vit
   // dans le mémo de passation. Une rubrique = un thème, une ou deux phrases.
   // V11.6.52 — décembre en clair, novembre replié (demande du 11/12), une rubrique par fonctionnalité
+  // V27.1.2 — janvier 2027 en tête, décembre encore en clair (demande de Nj, 31/12)
   root.appendChild(_aboutRubriques([
+    ['🔢 Nouvelle numérotation', 'janvier 2027',
+     'Les versions se lisent année, mois, numéro dans le mois : la 27.1.2 est la deuxième version de janvier 2027. Elle prend la suite de la 11.6.81.'],
+    ['🌐 Deux adresses', 'janvier 2027',
+     'PlanClasse est aussi sur La Forge de l’Éducation nationale : planclass.forge.apps.education.fr/PdC, « planclass » sans e. L’adresse habituelle, planclasse.github.io/PdC, reste active. C’est la même application, mais vos données ne passent pas seules de l’une à l’autre : choisissez une adresse et gardez-la. Une fenêtre l’explique à la première ouverture ; bouton « Les deux adresses » ci-dessus pour la revoir.'],
+    ['❓ Aide animée', 'janvier 2027',
+     '36 tutoriels en images, par profil, depuis Paramètres › Aide ou Ctrl+K. Captures refaites, et deux nouveaux : la rotation des équipes, changer d’adresse.'],
     ['💬 Signaler, proposer', 'décembre 2026',
      'Un problème, un besoin, une question : Ctrl+K puis « signaler », ou le bouton ci-dessus. Le message part directement et la réponse arrive par e-mail. Un nom d’élève écrit par mégarde est repéré.'],
     ['📊 Évaluations', 'décembre 2026',
@@ -55540,8 +55547,6 @@ function showAboutModal(){
      'Ctrl+K puis le nom d’une classe : son bilan à onglets. Depuis l’accueil, la séance précédente se lit en chronologie, avec les évaluations prévues.'],
     ['👤 Élèves et année', 'fin novembre 2026',
      'Un élève qui change de classe garde son historique. Année en trimestres ou en semestres. Des données égarées se retrouvent ou se réintroduisent sans rien écraser. Voix enregistrées pour les annonces de fin de cours.'],
-    ['❓ Aide animée', 'décembre 2026',
-     '25 tutoriels en images, par profil, depuis Paramètres › Aide ou Ctrl+K.'],
     ['🕰️ Explorer les sauvegardes', 'décembre 2026',
      'Comparez une copie de sécurité Dropbox, ou un fichier de sauvegarde, à vos données actuelles, cours par cours. Les évaluations et les notes sont comparées aussi. « Parcourir » relit les cours d’une sauvegarde ; « Suivre un cours » montre quand une donnée a disparu. « Réintroduire » remet les lignes cochées et visibles (⋯ Plus › Sauvegardes, touche Z, ou Ctrl+K).'],
     ['🔒 Sécuriser les notes', 'décembre 2026',
@@ -55609,7 +55614,7 @@ function showAboutModal(){
   ]));
 
   root.appendChild(_aboutBlock('Éditeur', 'N. Jeunehomme — Développé avec l\u2019aide de Claude AI.'));
-  root.appendChild(_aboutBlock('Hébergement', 'Hébergé sur GitHub (GitHub Pages).'));
+  root.appendChild(_aboutBlock('Hébergement', 'La même application est servie à deux adresses : planclasse.github.io/PdC (GitHub Pages) et planclass.forge.apps.education.fr/PdC (La Forge de l\u2019Éducation nationale).'));
   root.appendChild(_aboutBlock('Données personnelles & confidentialité',
     'Cet outil ne collecte, ne transmet et ne traite aucune donnée sur un serveur. Toutes les informations (élèves, plans, référentiels, progressions, bilans\u2026) sont lues et traitées uniquement dans votre navigateur ; l\u2019auto-sauvegarde et les réglages sont conservés en local (localStorage / IndexedDB), et rien ne quitte jamais votre appareil. Aucun cookie de traçage, aucune analytics, aucun envoi réseau de vos données. Les sauvegardes .json et les exports que vous générez restent sur votre machine. La synchronisation cloud (Dropbox ou Google Drive), si vous l\u2019activez vous-même, n\u2019échange qu\u2019avec votre propre compte. Seule exception, à votre demande : « Signaler, proposer » envoie votre message, votre e-mail et les informations techniques affichées, sans aucune donnée de classe. Ils passent par un relais (Cloudflare), sans y être conservés, et arrivent dans un ticket confidentiel sur La Forge de l\u2019Éducation nationale ; votre e-mail ne sert qu\u2019à vous répondre.'));
   root.appendChild(_aboutBlock('Utilisation', 'Outil gratuit, libre d\u2019utilisation dans le cadre éducatif. Aucune inscription requise. Fonctionne hors-ligne une fois chargé (application installable).'));
