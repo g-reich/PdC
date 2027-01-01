@@ -1,5 +1,5 @@
 /* ════════════════════════════════════════════════════════════════════
-   PlanClasse — Service Worker (V035-V11.6.81)
+   PlanClasse — Service Worker (V035-V27.1.2)
    ──────────────────────────────────────────────────────────────────
    Rôle : permettre le fonctionnement hors-ligne après la première
    visite. Cache index.html, manifest.json et sw.js lui-même au moment
@@ -20,7 +20,7 @@
    incrémente CACHE_NAME.
    ════════════════════════════════════════════════════════════════════ */
 
-const CACHE_NAME = 'planclasse-v11-18-8';
+const CACHE_NAME = 'planclasse-v27-1-2-1';
 
 const PRECACHE_URLS = [
   './',                // = index.html dans le scope
