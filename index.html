@@ -4478,7 +4478,7 @@ window._simHandleDisable = _simHandleDisable;
                 <span id="pmi-groupes-zone"></span>
                 <button class="pmcard" id="pmi-gender" onclick="toggleGenderColors();closePlusMenu()"><span class="pmcard-ic">🎨</span>F / G</button>
                 <button class="pmcard" id="pmi-pdc-proj" onclick="pdcProjeter();closePlusMenu()" title="Projeter le plan sur l’écran étendu (sans les outils)"><span class="pmcard-ic">📽</span>Projeter</button>
-                <button class="pmcard" id="pmi-salle2" onclick="toggleSalle2();closePlusMenu()" title="Utiliser la salle de techno (Classique 3 et 7 ou 8 îlots) à la place du plan de classe universel"><span class="pmcard-ic">🏫</span><span id="pmi-salle2-lb">Salle de techno</span></button>
+                <button class="pmcard" id="pmi-salle2" onclick="toggleSalle2();closePlusMenu()" title="Utiliser la salle de techno (Classique 3 et 7 ou 8 îlots) à la place du plan de classe universel"><span class="pmcard-ic" id="pmi-salle2-ic">🏫</span><span id="pmi-salle2-lb">Salle de techno</span></button>
               </div>
 
               <div class="pm-zone pm-zone--verifs">
@@ -5026,7 +5026,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v27.1.2.1';
+const APP_VERSION = 'v27.1.2.2';
 
 // V11.8.0 — Niveaux de lycée ajoutés après le collège. Codes choisis pour que :
 //   - le code ne finisse jamais par un chiffre (clé de classe = niveau + numéro) ;
@@ -21830,6 +21830,11 @@ const _PAL_OUTILS_COURS = [
    kw:'salle nouvelle classique 3 ilots 7 8 huit sept disposition techno technologie plan choisir changer',
    precond:()=>((S.reglages && S.reglages.pdcUniversel) ? {ok:true} : {ok:false, why:'La salle de techno est déjà utilisée'}),
    run:()=>{ toggleSalle2(); }},   // V11.5.94 ; V11.6.14 ; V11.6.77
+  {id:'act-plan-univ', icon:'📐', label:'Revenir au plan universel',
+   sub:'Vos dispositions personnelles, à la place de la salle de techno',
+   kw:'plan universel classique revenir retour quitter salle techno technologie disposition personnalisee',
+   precond:()=>((S.reglages && S.reglages.pdcUniversel) ? {ok:false, why:'Le plan universel est déjà utilisé'} : {ok:true}),
+   run:()=>{ _planUniversel(); }},   // V27.1.2.2
   {id:'act-aide-animee', icon:'🎬', label:'Aide animée (pas à pas)',
    sub:'Ouvre la page d’animations : base, EDT, plans, séance, évaluation…',
    kw:'aide animee animation tutoriel tuto video comment faire pas a pas apprendre prise en main',
@@ -27584,25 +27589,7 @@ function renderParamsPlan(){
       }
     }
     if(!S.reglages) S.reglages={};
-    S.reglages.pdcUniversel=newVal;
-    // V029-v181.9.7 — À l'activation, garantir un custom1 pour chaque classe
-    // (sinon segmented vide en mode ON puisque classic/ilots y sont masqués).
-    // Et basculer activeLayoutId si encore sur 'classic'/'ilots'.
-    if(newVal && S.cl){
-      Object.keys(S.cl).forEach(clsCode => {
-        const cc = S.cl[clsCode];
-        if(!cc) return;
-        _ensureCustom1ForClass(cc);
-        if(cc.activeLayoutId === 'classic' || cc.activeLayoutId === 'ilots' || !cc.layouts[cc.activeLayoutId]){
-          const firstCustom = Object.keys(cc.layouts || {})[0];
-          if(firstCustom) cc.activeLayoutId = firstCustom;
-        }
-      });
-      // Synchroniser le global layout sur la classe courante si nécessaire
-      if(curCls && S.cl[curCls] && (layout==='classic' || layout==='ilots')){
-        layout = S.cl[curCls].activeLayoutId || 'custom1';
-      }
-    }
+    if(newVal) _univActiver(); else S.reglages.pdcUniversel=false;   // V27.1.2.2 — activation partagée avec ⋯ Plus › Plan universel
     saveS();
     if(typeof renderApp==='function') renderApp();
     renderParamsPlan();
@@ -45347,7 +45334,7 @@ function renderApp(){
     document.body.classList.toggle('pdc-univ-cur-is-custom', _univCur);
   }
   if(typeof _s3TransfertAuto==='function') _s3TransfertAuto();   // V11.6.76 — salle 3 : anciens plans repris si la classe n'y a aucune place ; V11.6.77 : puis effacés
-  { const _ps=document.getElementById('pmi-salle2'); if(_ps) _ps.style.display=(S.reglages && S.reglages.pdcUniversel) ? '' : 'none'; }   // V11.6.77 — une seule salle : rien à choisir hors plan universel
+  _salleBouton();   // V11.6.77 ; V27.1.2.2 — bouton toujours visible : aller vers la salle de techno, ou en revenir
   // En mode groupe : purger les seats des non-membres
   if(curGroupeId&&S.groupes&&S.groupes[curGroupeId]){
     const grp=S.groupes[curGroupeId];
@@ -52504,7 +52491,7 @@ function _s3DeuxPlans(h){ const s=(h && h.seatsS2) || {}; return ['ilots7s3','il
 function _pcmIlots(n){ const h=getCls(); if(!h) return; h.nbIlots=(n===8) ? 8 : 7; S.pcMobileView='ilots'; saveS(); renderClassroomMobile(); }
 /** Passe à la salle de techno (désactive le plan universel ; les dispositions personnelles restent en mémoire). V11.6.77 : plus de choix entre trois salles. */
 function toggleSalle2(n){
-  if(n!==3){ _salleChoix(); return; }
+  if(n!==3){ if(S.reglages && S.reglages.pdcUniversel) _salleChoix(); else _planUniversel(); return; }   // V27.1.2.2 — le même bouton fait l'aller et le retour
   if(!S.reglages) S.reglages={};
   S.reglages.salle2=false; S.reglages.salle3=true;
   if(S.reglages.pdcUniversel){ S.reglages.pdcUniversel=false; if(!_s2Est(layout) && layout!=='classic' && layout!=='ilots') layout='classic'; }
@@ -52512,11 +52499,41 @@ function toggleSalle2(n){
   saveS(); renderApp();
   try{ showDropToast('🏫 Salle de techno : Classique 3 et îlots 7 / 8'); }catch(e){}
 }
+/** V27.1.2.2 — Active le plan universel, sans enregistrer ni redessiner (case des Paramètres et bouton « Plan universel »).
+ *  V029-v181.9.7 — Chaque classe doit avoir au moins une disposition personnalisée (Classique et Îlots de base sont masqués
+ *  dans ce mode) et son activeLayoutId doit en désigner une. Les dispositions existantes ne sont jamais écrasées.
+ *  salle2 / salle3 sont remis à false : sinon _s2Actif() resterait vrai et les groupes inter-classes garderaient la salle de techno. */
+function _univActiver(){
+  if(!S.reglages) S.reglages={};
+  S.reglages.pdcUniversel=true; S.reglages.salle2=false; S.reglages.salle3=false;
+  Object.keys(S.cl||{}).forEach(k=>{
+    const c=S.cl[k]; if(!c) return;
+    _ensureCustom1ForClass(c);
+    if(c.activeLayoutId==='classic' || c.activeLayoutId==='ilots' || !c.layouts[c.activeLayoutId]){
+      const premier=Object.keys(c.layouts||{})[0]; if(premier) c.activeLayoutId=premier;
+    }
+  });
+  // Le layout affiché suit la classe ouverte, y compris quand on vient de la salle de techno (classic3, ilots7s3…).
+  if(curCls && S.cl[curCls] && (layout==='classic' || layout==='ilots' || _s2Est(layout))) layout=S.cl[curCls].activeLayoutId || 'custom1';
+}
+/** V27.1.2.2 — Retour de la salle de techno au plan universel. Pas de confirmation : rien n'est effacé, le même bouton y ramène. */
+function _planUniversel(){
+  _univActiver(); saveS(); renderApp();
+  try{ showDropToast('📐 Plan universel : vos dispositions sont de retour'); }catch(e){}
+}
+/** V27.1.2.2 — Bouton ⋯ Plus : annonce la destination (salle de techno ou plan universel). */
+function _salleBouton(){
+  const b=document.getElementById('pmi-salle2'); if(!b) return;
+  const u=!!(S.reglages && S.reglages.pdcUniversel), ic=document.getElementById('pmi-salle2-ic'), lb=document.getElementById('pmi-salle2-lb');
+  if(ic) ic.textContent=u ? '🏫' : '📐';
+  if(lb) lb.textContent=u ? 'Salle de techno' : 'Plan universel';
+  b.title=u ? 'Utiliser la salle de techno (Classique 3 et 7 ou 8 îlots) à la place du plan de classe universel' : 'Revenir au plan de classe universel et à vos dispositions personnelles';
+}
 /** Confirmation avant de quitter le plan universel (V11.6.20). */
 function _salleChoix(){
   if(!(S.reglages && S.reglages.pdcUniversel)){ try{ showDropToast('🏫 La salle de techno est déjà utilisée'); }catch(e){} return; }
   showModal('Salle de techno et plan universel', 'Les plans de la salle de techno (Classique 3 et îlots) ne s’utilisent pas avec le <b>plan de classe universel</b>, activé sur cet appareil. '
-    +'Il sera <b>désactivé</b> (Paramètres › Plans &amp; Contraintes › Plans de classe) ; vos dispositions personnelles restent en mémoire et reviennent si vous le réactivez.', ()=>toggleSalle2(3), false, true);   // V27.1.2 : texte avec balises (elles s'affichaient telles quelles)
+    +'Il sera <b>désactivé</b> (Paramètres › Plans &amp; Contraintes › Plans de classe) ; vos dispositions personnelles restent en mémoire et reviennent avec <b>⋯ Plus › Plan universel</b>.', ()=>toggleSalle2(3), false, true);   // V27.1.2 : texte avec balises (elles s'affichaient telles quelles)
   const mok=document.getElementById('mok'); if(mok) mok.textContent='Passer à la salle de techno';
 }
 function _s3BasculerTables(){
