@@ -4,7 +4,12 @@
 
 Elle s'utilise dans un navigateur, sur ordinateur, tablette ou téléphone, sans inscription. Les données restent sur votre appareil.
 
-**👉 [Ouvrir PlanClasse](https://planclasse.github.io/PdC/)**
+**👉 Ouvrir PlanClasse**, à l'une de ces deux adresses :
+
+- **[La Forge](https://planclass.forge.apps.education.fr/PdC/)**, la plateforme de l'Éducation nationale (« planclass » s'écrit sans e)
+- **[GitHub](https://planclasse.github.io/PdC/)**
+
+C'est la même application, mais vos données ne passent pas seules d'une adresse à l'autre : choisissez-en une et gardez-la.
 
 ![Écran d'accueil de PlanClasse](docs/captures/accueil.webp)
 
@@ -166,6 +171,8 @@ L'application est écrite en HTML, CSS et JavaScript, sans framework ni étape d
 | `CLAUDE.md` | Conventions du projet et règles de version |
 
 Pour l'essayer en local, ouvrez `index.html` dans votre navigateur.
+
+**Numéros de version** : ils suivent la forme année.mois.numéro. Par exemple, `27.1.2` est la deuxième version de janvier 2027.
 
 ## Licence
 
